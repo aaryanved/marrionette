@@ -5,8 +5,7 @@ what is next. Start here after any interruption.
 
 ## Current state
 
-**Phase 3 in progress.** The retargeting engine is built and tested; the
-2D-to-3D lifting model and the live wiring are the remaining phase 3 work.
+**Phases 1-4 complete.** Phase 5 (offline RL training pipeline) is next.
 
 ## Phase 1 — foundation, pose estimation, privacy scaffold
 
@@ -61,6 +60,12 @@ Done.
 - Headless Chromium throttles `requestAnimationFrame`, so frame-rate numbers
   from the e2e suite are not performance measurements. Real latency and frame
   budget figures come from the phase 8 benchmark scripts on real devices.
+
+## Phase 5 — offline RL training pipeline
+
+Next. The reference motions come from the same CMU database the lifting model
+uses, for the same reproducibility reason; the brief names AMASS, which is
+registration-gated.
 
 ## Phase 2 — robot model and physics scaffold
 
@@ -125,7 +130,132 @@ Done.
 
 ## Phase 3 — 2D-to-3D lifting and analytical retargeting
 
-In progress.
+Done.
+
+### Done
+
+- `physics/export_joint_map.py` generates `retarget/src/generated/h1.json`
+  from the MJCF: joint order, limits, torque limits, damping, segment
+  lengths, and the shoulder mounting tilt. Nothing about the robot is typed
+  into TypeScript by hand, so limits cannot drift from the simulated model.
+- Analytical retargeting (`retarget/src/analytical.ts`): closed-form
+  decomposition of limb axes into H1's joint axes. Legs solve
+  Rz(yaw)·Rx(roll)·Ry(pitch); arms solve Rx(tilt)·Ry(pitch)·Rx(roll−tilt)·Rz(yaw)
+  with tilt = 0.4363 rad read from the model. Handles the multi-branch
+  shoulder by enumerating roll branches and both elbow hinge directions,
+  shifting each angle by whole turns onto the branch its joint can reach, and
+  preferring a reachable solution over a merely correct one.
+- Forward model (`retarget/src/forward.ts`) — the exact inverse, used by the
+  tests and by the IK stage's Jacobian in phase 4.
+- Human-to-robot bridge (`retarget/src/human.ts`): MediaPipe world landmarks
+  to robot axes, body-local frames from the person's own hips and shoulders,
+  and `measureHuman` for the robot-to-human segment ratios the IK stage will
+  need.
+- One-euro filter (`retarget/smoothing/oneEuro.ts`), tuned for radians:
+  minCutoff 1.0 Hz, beta 1.0 — roughly 160 ms of averaging at rest and ~50 ms
+  of lag at 2 rad/s.
+
+### Verified
+
+- `physics/export_fk_fixtures.py` samples **200** joint configurations inside
+  the robot's limits and records the limb axes MuJoCo's forward kinematics
+  produces. The tests then check, against those fixtures:
+  - our forward model matches MuJoCo to **< 1e-6** on every sample;
+  - the solver returns a pose that reproduces the directions it was given, to
+    **< 1e-6**, on every sample;
+  - the chosen solution is always reachable, so clamping never changes it;
+  - leg and waist angles are recovered **exactly** (< 1e-6 rad). Shoulder
+    angles are not asserted by value on purpose: a direction can have two
+    in-range decompositions and the solver deliberately prefers the tidier
+    one, so the arms are judged by the pose they produce.
+- 31 unit tests in `retarget/`, 13 in `web/`, all passing.
+
+### Lifting model
+
+- Trained on the CMU Motion Capture Database (2,512 clips, 112 subjects,
+  1,038,805 poses at 30 Hz). Free for all uses and no registration, which is
+  the whole reason it was chosen over Human3.6M and AMASS — see
+  [decision 8](docs/decisions/0008-cmu-mocap-dataset.md).
+- No paired images: the 2D half of each training pair is projected through a
+  randomized virtual camera, so the camera is the augmentation.
+- 1,099,827 parameters, **4.42 MB** as ONNX, **0.3-0.5 ms** per frame in the
+  browser through ONNX Runtime Web.
+- **74.8 mm MPJPE** on ten held-out subjects, scored on the exported ONNX
+  file rather than the PyTorch model. Held out by subject, not by frame:
+  consecutive mocap frames are near-duplicates.
+- Per-joint error runs as expected — hips 16.6 mm (they are the root),
+  wrists 99-101 mm, feet 87-95 mm. Flat across camera elevation
+  (74.0-75.8 mm).
+- `train_lifting.py` refuses to export a model that misses the committed
+  bar. The bar is 85 mm, set from this run's 74.8 mm with headroom so it
+  guards regressions rather than being something a run scrapes past.
+- The input normalization now exists twice, in Python and in TypeScript.
+  Fixtures generated from the Python side pin the two together, because a
+  drift there would leave the model running and quietly wrong.
+
+## Phase 4 — IK correction and PD tracking control
+
+Done.
+
+- Damped least squares IK per limb, seeded with the analytical pose, with a
+  null-space term pulling back towards it so a hand position is not bought
+  with an unnatural elbow. End-effector targets are the person's hand and
+  foot positions rescaled by the ratio of robot limb to human limb, so a
+  short person and a tall person drive the robot the same way.
+- Measured in the regime it actually runs in — seeded analytically, asked to
+  move an end-effector by the 3-8 cm limb-length differences call for —
+  **90% of solves converge in 2.3 iterations on average, mean residual
+  7 mm**, and all four limbs solve in well under the 3 ms frame budget. A
+  limb that hits the iteration cap keeps its analytical angles for that
+  frame and increments a visible counter.
+- PD tracking control with a contact-aware feed-forward term. See
+  [decision 9](docs/decisions/0009-contact-aware-gravity-compensation.md):
+  `qfrc_bias` alone is the fixed-base arm answer and leaves the knees sagging
+  0.206 rad under 51 kg, because the floor is already carrying most of the
+  weight. `qfrc_bias - qfrc_constraint` is what static equilibrium asks for
+  and cuts that to **0.021 rad**.
+- The controller runs inside the physics loop at 500 Hz, not once per drawn
+  frame.
+
+### Verified
+
+- Joint tracking error **under 0.02 rad** mean while standing; arms and waist
+  track to a thousandth of a radian.
+- Gravity compensation is worth **2.6x** on average and **30x** on the elbows
+  (0.0014 rad against 0.0436), which is the honest way to state it: the term
+  matters most where there is nothing but gravity to fight.
+- **The robot falls.** From a neutral stance it topples backwards in
+  1.3-2.2 s depending on the feed-forward term. This is not a tuning failure:
+  H1's feet extend only 35 mm behind the ankle, so a neutral pose leaves the
+  centre of mass about 12 mm inside the support polygon, and holding joint
+  angles does nothing to keep it there. Recorded as the PD-only baseline the
+  residual policy has to beat, and pinned down by tests rather than left as
+  an impression.
+- 60 unit tests across `retarget`, `control` and `web`; 7 end-to-end tests.
+
+### Live pipeline, measured in the browser
+
+| Stage | Cost |
+|---|---|
+| Pose estimation (MediaPipe, WASM) | 0.0-0.5 ms |
+| Lifting (ONNX Runtime Web) | 0.3-0.5 ms |
+| Retargeting + IK + smoothing | 0.02-0.08 ms |
+| Physics | 0.50 ms per rendered frame, 500 Hz |
+| Render | 60 fps sustained |
+
+Development-time observations on one machine, not benchmark results. The
+reproducible numbers come in phase 8.
+
+### Known gaps entering phase 5
+
+- No balance. That is the entire subject of phases 5 and 6.
+- Bundle is 862 KB before compression; cold load is a phase 8 concern.
+- The fallback clip is synthetic and smoother than a real person, so it must
+  not be used to claim anything about tracking quality.
+
+## Phase 3 — 2D-to-3D lifting and analytical retargeting
+
+Done.
 
 ### Done
 
