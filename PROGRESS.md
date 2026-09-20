@@ -5,8 +5,8 @@ what is next. Start here after any interruption.
 
 ## Current state
 
-**Phase 2 complete.** Phase 3 (2D-to-3D lifting and analytical retargeting) is
-next.
+**Phase 3 in progress.** The retargeting engine is built and tested; the
+2D-to-3D lifting model and the live wiring are the remaining phase 3 work.
 
 ## Phase 1 — foundation, pose estimation, privacy scaffold
 
@@ -125,4 +125,51 @@ Done.
 
 ## Phase 3 — 2D-to-3D lifting and analytical retargeting
 
-Next.
+In progress.
+
+### Done
+
+- `physics/export_joint_map.py` generates `retarget/src/generated/h1.json`
+  from the MJCF: joint order, limits, torque limits, damping, segment
+  lengths, and the shoulder mounting tilt. Nothing about the robot is typed
+  into TypeScript by hand, so limits cannot drift from the simulated model.
+- Analytical retargeting (`retarget/src/analytical.ts`): closed-form
+  decomposition of limb axes into H1's joint axes. Legs solve
+  Rz(yaw)·Rx(roll)·Ry(pitch); arms solve Rx(tilt)·Ry(pitch)·Rx(roll−tilt)·Rz(yaw)
+  with tilt = 0.4363 rad read from the model. Handles the multi-branch
+  shoulder by enumerating roll branches and both elbow hinge directions,
+  shifting each angle by whole turns onto the branch its joint can reach, and
+  preferring a reachable solution over a merely correct one.
+- Forward model (`retarget/src/forward.ts`) — the exact inverse, used by the
+  tests and by the IK stage's Jacobian in phase 4.
+- Human-to-robot bridge (`retarget/src/human.ts`): MediaPipe world landmarks
+  to robot axes, body-local frames from the person's own hips and shoulders,
+  and `measureHuman` for the robot-to-human segment ratios the IK stage will
+  need.
+- One-euro filter (`retarget/smoothing/oneEuro.ts`), tuned for radians:
+  minCutoff 1.0 Hz, beta 1.0 — roughly 160 ms of averaging at rest and ~50 ms
+  of lag at 2 rad/s.
+
+### Verified
+
+- `physics/export_fk_fixtures.py` samples **200** joint configurations inside
+  the robot's limits and records the limb axes MuJoCo's forward kinematics
+  produces. The tests then check, against those fixtures:
+  - our forward model matches MuJoCo to **< 1e-6** on every sample;
+  - the solver returns a pose that reproduces the directions it was given, to
+    **< 1e-6**, on every sample;
+  - the chosen solution is always reachable, so clamping never changes it;
+  - leg and waist angles are recovered **exactly** (< 1e-6 rad). Shoulder
+    angles are not asserted by value on purpose: a direction can have two
+    in-range decompositions and the solver deliberately prefers the tidier
+    one, so the arms are judged by the pose they produce.
+- 31 unit tests in `retarget/`, 13 in `web/`, all passing.
+
+### Remaining in phase 3
+
+- Train the 2D-to-3D lifting model offline and export it to ONNX. Source
+  data: the CMU Graphics Lab Motion Capture Database, which is free for all
+  uses and needs no registration — unlike Human3.6M and AMASS. 3D poses are
+  projected through randomized virtual cameras to make the (2D, 3D) pairs.
+- Move retargeting into a WebWorker and drive the robot kinematically, so
+  retargeting quality can be judged with control quality out of the picture.
