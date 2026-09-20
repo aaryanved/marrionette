@@ -1,0 +1,69 @@
+# Architecture
+
+Marionette is a pipeline from camera pixels to joint torques, with every
+stage except benchmark submission running inside the browser tab.
+
+```
+camera frame
+    │
+    ├─ MediaPipe Pose Landmarker (WASM)        33 landmarks, image space
+    │       │
+    │       └─ tracking gate                   tracking / degraded / lost
+    │
+    ├─ 2D→3D lifting (ONNX Runtime Web)        3D human pose, metric
+    │
+    ├─ retargeting (WebWorker)
+    │       ├─ analytical pass                 bone-ratio normalized joint angles
+    │       ├─ damped least squares IK         end-effector intent preserved
+    │       └─ one-euro filter                 temporal smoothing
+    │
+    ├─ control                                 100 Hz+, decoupled from render
+    │       ├─ PD + gravity compensation       tracks the retargeted reference
+    │       └─ residual balance policy (ONNX)  corrects for what PD cannot
+    │
+    ├─ MuJoCo (WASM)                           rigid body dynamics, contact
+    │
+    └─ three.js renderer                       60 fps, reads sim state
+```
+
+## Threading model
+
+- **Render thread** owns three.js and the DOM. It never blocks on pose or
+  retargeting work.
+- **Pose inference** runs against the `<video>` element on the main thread
+  today, driven by `requestVideoFrameCallback` so it runs once per presented
+  frame rather than once per animation frame.
+- **Retargeting** moves to a WebWorker, because IK is the one stage with an
+  iteration count that can spike.
+- **Physics** steps at a fixed rate independent of rendering, so a slow frame
+  changes how often the robot is drawn, not how it behaves.
+
+## Why the pipeline is split this way
+
+The three retargeting stages are separately measurable: joint angles out of
+the analytical pass, residual out of the IK pass, realized joint angles out of
+the physics step. Every benchmark in `bench/RESULTS.md` is an ablation across
+one of those boundaries. See
+[decision 1](decisions/0001-three-stage-retargeting.md).
+
+## Backend
+
+Deliberately thin: a Go service with Postgres that accepts anonymized
+benchmark summaries and exposes Prometheus metrics. It is not on the critical
+path for the demo — the page is fully functional with the backend down.
+
+## Fallback path
+
+A device that cannot sustain the local physics frame budget is moved to a
+server-side physics worker pool over a WebSocket, with the mode shown in the
+telemetry panel. This is the only mode where pose-derived data leaves the
+device, and it is never entered silently. See
+[decision 2](decisions/0002-client-side-by-default.md) and
+[privacy](privacy.md).
+
+## Build status
+
+Implemented: camera capture, pose estimation, the tracking gate, the fallback
+clip path, the stage and overlay renderers, telemetry. Everything below the
+lifting stage in the diagram above is specified and not yet built; see
+`PROGRESS.md` for where the build currently is.
