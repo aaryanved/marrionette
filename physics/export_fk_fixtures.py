@@ -91,6 +91,27 @@ def limb_directions(model, data) -> dict:
     return {k: [round(float(x), 9) for x in v] for k, v in out.items()}
 
 
+def end_effectors(model, data) -> dict:
+    """End-effector site positions in their chain's root frame.
+
+    Legs are rooted at the pelvis and arms at the chest, matching the frames
+    the IK solver works in.
+    """
+    out = {}
+    for chain, root, site in [
+        ("leftLeg", "pelvis", "left_foot"),
+        ("rightLeg", "pelvis", "right_foot"),
+        ("leftArm", "torso_link", "left_hand"),
+        ("rightArm", "torso_link", "right_hand"),
+    ]:
+        rotation = frame_of(model, data, root)
+        origin = data.xpos[body_id(model, root)]
+        position = data.site_xpos[site_id(model, site)]
+        local = rotation.T @ (position - origin)
+        out[chain] = [round(float(v), 9) for v in local]
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=200)
@@ -133,6 +154,7 @@ def main() -> int:
             {
                 "angles": {name: round(float(a), 9) for name, a in zip(JOINTS, angles)},
                 "directions": limb_directions(model, data),
+                "endEffectors": end_effectors(model, data),
             }
         )
 

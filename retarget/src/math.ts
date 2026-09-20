@@ -129,6 +129,40 @@ export function signedAngleAbout(a: Vec3, b: Vec3, axis: Vec3): number {
   return Math.atan2(dot(cross(ap, bp), n), dot(ap, bp));
 }
 
+/** Quaternion in MuJoCo's order: w, x, y, z. */
+export type Quat = readonly [number, number, number, number];
+
+export const IDENTITY_QUAT: Quat = [1, 0, 0, 0];
+
+export function quatMultiply(a: Quat, b: Quat): Quat {
+  return [
+    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+  ];
+}
+
+/** Rotate a vector by a quaternion. */
+export function quatRotate(q: Quat, v: Vec3): Vec3 {
+  // t = 2 * (q_vec x v); v' = v + q_w * t + q_vec x t
+  const tx = 2 * (q[2] * v[2] - q[3] * v[1]);
+  const ty = 2 * (q[3] * v[0] - q[1] * v[2]);
+  const tz = 2 * (q[1] * v[1] - q[2] * v[0]);
+  return [
+    v[0] + q[0] * tx + q[2] * tz - q[3] * ty,
+    v[1] + q[0] * ty + q[3] * tx - q[1] * tz,
+    v[2] + q[0] * tz + q[1] * ty - q[2] * tx,
+  ];
+}
+
+/** Quaternion for a rotation of `angle` about a unit `axis`. */
+export function quatFromAxisAngle(axis: Vec3, angle: number): Quat {
+  const half = angle / 2;
+  const s = Math.sin(half);
+  return [Math.cos(half), axis[0] * s, axis[1] * s, axis[2] * s];
+}
+
 /**
  * An orthonormal basis expressed as three column vectors. `toLocal` maps a
  * world vector into the basis; `toWorld` maps back.

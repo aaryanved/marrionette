@@ -6,3 +6,6 @@ export * from './analytical.js';
 export * from './forward.js';
 export * from './human.js';
 export * from '../smoothing/oneEuro.js';
+export * from '../ik/chain.js';
+export * from '../ik/dls.js';
+export * from './targets.js';

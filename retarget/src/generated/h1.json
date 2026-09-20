@@ -373,6 +373,420 @@
       -0.1742
     ]
   },
+  "chains": {
+    "leftLeg": {
+      "root": "pelvis",
+      "links": [
+        {
+          "body": "left_hip_yaw_link",
+          "joint": "left_hip_yaw",
+          "pos": [
+            0.0,
+            0.0875,
+            -0.1742
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "body": "left_hip_roll_link",
+          "joint": "left_hip_roll",
+          "pos": [
+            0.039468,
+            0.0,
+            0.0
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "body": "left_hip_pitch_link",
+          "joint": "left_hip_pitch",
+          "pos": [
+            0.0,
+            0.11536,
+            0.0
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "body": "left_knee_link",
+          "joint": "left_knee",
+          "pos": [
+            0.0,
+            0.0,
+            -0.4
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "body": "left_ankle_link",
+          "joint": "left_ankle",
+          "pos": [
+            0.0,
+            0.0,
+            -0.4
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "endEffector": {
+        "site": "left_foot",
+        "pos": [
+          0.06,
+          0.0,
+          -0.05
+        ]
+      }
+    },
+    "rightLeg": {
+      "root": "pelvis",
+      "links": [
+        {
+          "body": "right_hip_yaw_link",
+          "joint": "right_hip_yaw",
+          "pos": [
+            0.0,
+            -0.0875,
+            -0.1742
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "body": "right_hip_roll_link",
+          "joint": "right_hip_roll",
+          "pos": [
+            0.039468,
+            0.0,
+            0.0
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "body": "right_hip_pitch_link",
+          "joint": "right_hip_pitch",
+          "pos": [
+            0.0,
+            -0.11536,
+            0.0
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "body": "right_knee_link",
+          "joint": "right_knee",
+          "pos": [
+            0.0,
+            0.0,
+            -0.4
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "body": "right_ankle_link",
+          "joint": "right_ankle",
+          "pos": [
+            0.0,
+            0.0,
+            -0.4
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "endEffector": {
+        "site": "right_foot",
+        "pos": [
+          0.06,
+          0.0,
+          -0.05
+        ]
+      }
+    },
+    "leftArm": {
+      "root": "torso_link",
+      "links": [
+        {
+          "body": "left_shoulder_pitch_link",
+          "joint": "left_shoulder_pitch",
+          "pos": [
+            0.0055,
+            0.15535,
+            0.42999
+          ],
+          "quat": [
+            0.976296,
+            0.216438,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "body": "left_shoulder_roll_link",
+          "joint": "left_shoulder_roll",
+          "pos": [
+            -0.0055,
+            0.0565,
+            -0.0165
+          ],
+          "quat": [
+            0.976296,
+            -0.216438,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "body": "left_shoulder_yaw_link",
+          "joint": "left_shoulder_yaw",
+          "pos": [
+            0.0,
+            0.0,
+            -0.1343
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "body": "left_elbow_link",
+          "joint": "left_elbow",
+          "pos": [
+            0.0185,
+            0.0,
+            -0.198
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "endEffector": {
+        "site": "left_hand",
+        "pos": [
+          0.0,
+          0.0,
+          -0.26
+        ]
+      }
+    },
+    "rightArm": {
+      "root": "torso_link",
+      "links": [
+        {
+          "body": "right_shoulder_pitch_link",
+          "joint": "right_shoulder_pitch",
+          "pos": [
+            0.0055,
+            -0.15535,
+            0.42999
+          ],
+          "quat": [
+            0.976296,
+            -0.216438,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        {
+          "body": "right_shoulder_roll_link",
+          "joint": "right_shoulder_roll",
+          "pos": [
+            -0.0055,
+            -0.0565,
+            -0.0165
+          ],
+          "quat": [
+            0.976296,
+            0.216438,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            1,
+            0,
+            0
+          ]
+        },
+        {
+          "body": "right_shoulder_yaw_link",
+          "joint": "right_shoulder_yaw",
+          "pos": [
+            0.0,
+            0.0,
+            -0.1343
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            0,
+            1
+          ]
+        },
+        {
+          "body": "right_elbow_link",
+          "joint": "right_elbow",
+          "pos": [
+            0.0185,
+            0.0,
+            -0.198
+          ],
+          "quat": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "axis": [
+            0,
+            1,
+            0
+          ]
+        }
+      ],
+      "endEffector": {
+        "site": "right_hand",
+        "pos": [
+          0.0,
+          0.0,
+          -0.26
+        ]
+      }
+    }
+  },
   "homeQpos": [
     0.0,
     0.0,

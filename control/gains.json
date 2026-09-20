@@ -1,0 +1,33 @@
+{
+  "comment": [
+    "Per-joint PD gains for tracking the retargeted reference.",
+    "Stiffness is scaled to what each joint has to hold up: hips and knees",
+    "carry the robot's 51 kg, ankles trim balance with a 40 Nm actuator, and",
+    "arms only have to move their own mass. Damping is set near critical for",
+    "each joint's effective inertia, which is what stops a stiff joint from",
+    "ringing at the physics rate.",
+    "Values are a starting point measured against the tracking benchmark in",
+    "bench/RESULTS.md, not values copied from a datasheet."
+  ],
+  "joints": {
+    "left_hip_yaw": { "kp": 150, "kd": 5 },
+    "left_hip_roll": { "kp": 150, "kd": 5 },
+    "left_hip_pitch": { "kp": 200, "kd": 6 },
+    "left_knee": { "kp": 250, "kd": 7 },
+    "left_ankle": { "kp": 40, "kd": 2 },
+    "right_hip_yaw": { "kp": 150, "kd": 5 },
+    "right_hip_roll": { "kp": 150, "kd": 5 },
+    "right_hip_pitch": { "kp": 200, "kd": 6 },
+    "right_knee": { "kp": 250, "kd": 7 },
+    "right_ankle": { "kp": 40, "kd": 2 },
+    "torso": { "kp": 200, "kd": 6 },
+    "left_shoulder_pitch": { "kp": 60, "kd": 2 },
+    "left_shoulder_roll": { "kp": 60, "kd": 2 },
+    "left_shoulder_yaw": { "kp": 25, "kd": 1 },
+    "left_elbow": { "kp": 25, "kd": 1 },
+    "right_shoulder_pitch": { "kp": 60, "kd": 2 },
+    "right_shoulder_roll": { "kp": 60, "kd": 2 },
+    "right_shoulder_yaw": { "kp": 25, "kd": 1 },
+    "right_elbow": { "kp": 25, "kd": 1 }
+  }
+}

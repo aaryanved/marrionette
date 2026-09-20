@@ -36,6 +36,89 @@ def segment_length(model: mujoco.MjModel, child: str) -> float:
     return round(float(np.linalg.norm(model.body_pos[body_id(model, child)])), 6)
 
 
+CHAINS = {
+    "leftLeg": {
+        "root": "pelvis",
+        "bodies": [
+            "left_hip_yaw_link",
+            "left_hip_roll_link",
+            "left_hip_pitch_link",
+            "left_knee_link",
+            "left_ankle_link",
+        ],
+        "site": "left_foot",
+    },
+    "rightLeg": {
+        "root": "pelvis",
+        "bodies": [
+            "right_hip_yaw_link",
+            "right_hip_roll_link",
+            "right_hip_pitch_link",
+            "right_knee_link",
+            "right_ankle_link",
+        ],
+        "site": "right_foot",
+    },
+    "leftArm": {
+        "root": "torso_link",
+        "bodies": [
+            "left_shoulder_pitch_link",
+            "left_shoulder_roll_link",
+            "left_shoulder_yaw_link",
+            "left_elbow_link",
+        ],
+        "site": "left_hand",
+    },
+    "rightArm": {
+        "root": "torso_link",
+        "bodies": [
+            "right_shoulder_pitch_link",
+            "right_shoulder_roll_link",
+            "right_shoulder_yaw_link",
+            "right_elbow_link",
+        ],
+        "site": "right_hand",
+    },
+}
+
+
+def export_chains(model: mujoco.MjModel) -> dict:
+    """Kinematic chains for the IK stage.
+
+    Each link carries its own pose in its parent's frame and the axis of the
+    joint that drives it, which is everything a forward-kinematics pass and a
+    geometric Jacobian need. Reading it from the compiled model keeps the IK
+    solver and the simulation describing the same robot.
+    """
+    chains = {}
+    for name, spec in CHAINS.items():
+        links = []
+        for body in spec["bodies"]:
+            bid = body_id(model, body)
+            joint = int(model.body_jntadr[bid])
+            links.append(
+                {
+                    "body": body,
+                    "joint": mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_JOINT, joint),
+                    "pos": [round(float(v), 6) for v in model.body_pos[bid]],
+                    # MuJoCo quaternion order: w, x, y, z.
+                    "quat": [round(float(v), 6) for v in model.body_quat[bid]],
+                    "axis": [int(round(v)) for v in model.jnt_axis[joint]],
+                }
+            )
+
+        site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, spec["site"])
+        chains[name] = {
+            "root": spec["root"],
+            "links": links,
+            "endEffector": {
+                "site": spec["site"],
+                "pos": [round(float(v), 6) for v in model.site_pos[site]],
+            },
+        }
+    return chains
+
+
 def main() -> int:
     model = mujoco.MjModel.from_xml_path(str(SOURCE))
 
@@ -97,6 +180,7 @@ def main() -> int:
             "leftHipYawLink": link_offset(model, "left_hip_yaw_link"),
             "rightHipYawLink": link_offset(model, "right_hip_yaw_link"),
         },
+        "chains": export_chains(model),
         "homeQpos": [round(float(v), 6) for v in model.key_qpos[0]],
     }
 

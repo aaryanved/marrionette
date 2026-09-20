@@ -1,5 +1,6 @@
 import { usePoseStats } from '../hooks/usePoseStream.js';
 import type { PoseStream } from '../pose/poseStream.js';
+import type { RetargetStatus } from '../retarget/client.js';
 import type { RuntimeStats } from '../runtime.js';
 import type { PoseSourceKind } from '../types.js';
 
@@ -7,10 +8,11 @@ interface Props {
   stream: PoseStream;
   source: PoseSourceKind | null;
   sim: RuntimeStats | null;
+  retarget: RetargetStatus | null;
 }
 
 /** Live per-stage numbers, visible to everyone, not behind a dev flag. */
-export function Telemetry({ stream, source, sim }: Props) {
+export function Telemetry({ stream, source, sim, retarget }: Props) {
   const pose = usePoseStats(stream);
 
   return (
@@ -23,6 +25,14 @@ export function Telemetry({ stream, source, sim }: Props) {
         value={pose.state}
         tone={pose.state === 'tracking' ? 'good' : pose.state === 'degraded' ? 'warn' : 'bad'}
       />
+      <Row label="lift" value={retarget ? `${retarget.liftMs.toFixed(1)} ms` : '—'} />
+      <Row label="retarget" value={retarget ? `${retarget.solveMs.toFixed(2)} ms` : '—'} />
+      <Row
+        label="3d pose"
+        value={retarget ? (retarget.source === 'lifting' ? 'lifted' : 'mediapipe') : '—'}
+        tone={retarget && retarget.source !== 'lifting' ? 'warn' : undefined}
+      />
+      <Row label="drive" value={sim ? sim.drive : '—'} />
       <Row label="render" value={sim ? `${sim.renderFps.toFixed(0)} fps` : '—'} />
       <Row label="physics" value={sim ? `${sim.physicsHz.toFixed(0)} Hz` : '—'} />
       <Row

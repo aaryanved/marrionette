@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import type { PoseStream } from '../pose/poseStream.js';
 import { SimulationRuntime, type RuntimeStats } from '../runtime.js';
 
 interface Props {
+  stream: PoseStream;
   onStats: (stats: RuntimeStats) => void;
   onRuntime: (runtime: SimulationRuntime | null) => void;
 }
@@ -9,11 +11,12 @@ interface Props {
 /**
  * The centerpiece: the simulated robot under real physics.
  *
- * Phase 2 runs the simulation with no control at all, so the robot falls from
- * its home pose. That is the point — the physics and the renderer have to be
- * right before any control logic is layered on top of them.
+ * The robot is driven kinematically from the retargeted pose while the
+ * control stages are being built: joint angles are written straight into the
+ * simulation state and the root is pinned, so what is on screen is the
+ * retargeting result and nothing else.
  */
-export function Stage({ onStats, onRuntime }: Props) {
+export function Stage({ stream, onStats, onRuntime }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,7 +32,7 @@ export function Stage({ onStats, onRuntime }: Props) {
     const offStats = runtime.onStats(onStats);
     onRuntime(runtime);
 
-    runtime.start(canvas, media.matches).catch((cause: unknown) => {
+    runtime.start(canvas, media.matches, stream).catch((cause: unknown) => {
       setError(cause instanceof Error ? cause.message : 'Simulation failed to start.');
     });
 
@@ -39,7 +42,7 @@ export function Stage({ onStats, onRuntime }: Props) {
       onRuntime(null);
       runtime.stop();
     };
-  }, [onStats, onRuntime]);
+  }, [stream, onStats, onRuntime]);
 
   return (
     <>

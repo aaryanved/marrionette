@@ -5,6 +5,7 @@
   "type": "module",
   "workspaces": [
     "retarget",
+    "control",
     "web"
   ],
   "scripts": {

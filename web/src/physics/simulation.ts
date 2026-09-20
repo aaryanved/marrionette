@@ -1,3 +1,4 @@
+import { ROBOT } from '@marionette/retarget';
 import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
 
 /**
@@ -16,6 +17,13 @@ const MODEL_PATH = '/h1.mjb';
 /** Velocity magnitude past which we call the solver diverged, in rad/s or m/s. */
 const VELOCITY_LIMIT = 500;
 
+/**
+ * Free-root pose held in kinematic mode: standing at the origin, upright.
+ * Taken from the model's home keyframe so the robot sits at the same height
+ * the controller will later hold it at.
+ */
+const HOME_ROOT = ROBOT.homeQpos.slice(0, 7);
+
 export interface SimulationFaults {
   /** Times the solver produced NaN or an exploding velocity and was reset. */
   instability: number;
@@ -26,6 +34,22 @@ export interface BodyPose {
   /** Index into the flat xpos/xquat arrays. */
   index: number;
 }
+
+/**
+ * How the robot is driven.
+ *
+ * `kinematic` writes joint angles straight into the state and holds the root
+ * in place, so retargeting quality can be judged with control quality out of
+ * the picture. `dynamic` runs the solver and lets torques do the work.
+ */
+export type DriveMode = 'kinematic' | 'dynamic';
+
+/**
+ * Called before every physics step so the controller runs at the solver's
+ * rate rather than the render rate. A controller that only updated once per
+ * drawn frame would be a 60 Hz loop pretending to be a 500 Hz one.
+ */
+export type StepController = (simulation: RobotSimulation) => void;
 
 type MujocoModule = MainModule;
 
@@ -59,6 +83,11 @@ export class RobotSimulation {
   private readonly snapshotQvel: Float64Array;
   private snapshotValid = false;
   private accumulator = 0;
+  private mode: DriveMode = 'dynamic';
+  private controller: StepController | null = null;
+
+  /** qpos indices of the actuated joints, in the retargeter's joint order. */
+  private readonly jointQposAdr = ROBOT.joints.map((joint) => joint.qposAdr);
 
   private constructor(
     private readonly mujoco: MujocoModule,
@@ -104,6 +133,36 @@ export class RobotSimulation {
     return this.model.opt.timestep;
   }
 
+  get driveMode(): DriveMode {
+    return this.mode;
+  }
+
+  setDriveMode(mode: DriveMode): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.reset();
+  }
+
+  /**
+   * Write joint angles directly into the state, in the retargeter's joint
+   * order. Only meaningful in kinematic mode; in dynamic mode the controller
+   * drives the joints through torques instead.
+   */
+  setJointAngles(angles: ArrayLike<number>): void {
+    const qpos = this.qpos;
+    for (let i = 0; i < this.jointQposAdr.length; i += 1) {
+      const value = angles[i];
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        qpos[this.jointQposAdr[i]!] = value;
+      }
+    }
+  }
+
+  /** Recompute derived quantities without advancing time. */
+  forward(): void {
+    this.mujoco.mj_forward(this.model, this.data);
+  }
+
   get time(): number {
     return this.data.time;
   }
@@ -134,6 +193,21 @@ export class RobotSimulation {
     return this.data.ctrl as Float64Array;
   }
 
+  /** Bias forces: gravity plus Coriolis and centrifugal, per degree of freedom. */
+  get biasForces(): Float64Array {
+    return this.data.qfrc_bias as Float64Array;
+  }
+
+  /** Constraint forces, which for a standing robot is the ground holding it up. */
+  get constraintForces(): Float64Array {
+    return this.data.qfrc_constraint as Float64Array;
+  }
+
+  /** Install the per-step controller. Pass null to let the robot go slack. */
+  setController(controller: StepController | null): void {
+    this.controller = controller;
+  }
+
   /** Return to the model's home keyframe. */
   reset(): void {
     this.mujoco.mj_resetDataKeyframe(this.model, this.data, 0);
@@ -150,12 +224,23 @@ export class RobotSimulation {
    * @returns the number of physics steps taken.
    */
   advance(elapsedSeconds: number, maxSteps = 24): number {
+    if (this.mode === 'kinematic') {
+      // Hold the root still and simply evaluate the pose that was written in.
+      const qpos = this.qpos;
+      const home = this.homeRoot;
+      for (let i = 0; i < 7; i += 1) qpos[i] = home[i]!;
+      this.qvel.fill(0);
+      this.forward();
+      return 0;
+    }
+
     // A long stall (backgrounded tab, blocking load) must not be repaid as a
     // burst of hundreds of steps: drop the backlog instead.
     this.accumulator = Math.min(this.accumulator + elapsedSeconds, maxSteps * this.timestep);
 
     let steps = 0;
     while (this.accumulator >= this.timestep && steps < maxSteps) {
+      this.controller?.(this);
       this.mujoco.mj_step(this.model, this.data);
       this.accumulator -= this.timestep;
       steps += 1;
@@ -170,8 +255,14 @@ export class RobotSimulation {
     return steps;
   }
 
+  /** The free root's home pose, used to pin the robot in kinematic mode. */
+  private get homeRoot(): number[] {
+    return HOME_ROOT;
+  }
+
   /** Step exactly once, for deterministic tests and benchmarks. */
   step(): void {
+    this.controller?.(this);
     this.mujoco.mj_step(this.model, this.data);
     if (!this.isStable()) this.recover();
     else this.takeSnapshot();

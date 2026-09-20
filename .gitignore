@@ -16,3 +16,4 @@ physics/mujoco_src/
 *.log
 test-results/
 playwright-report/
+pose/data/

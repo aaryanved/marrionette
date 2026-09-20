@@ -1,0 +1,31 @@
+{
+  "model": "web/public/models/lifting.onnx",
+  "model_bytes": 4424879,
+  "samples": 40000,
+  "noise_px": 6.0,
+  "mpjpe_mm": 74.8,
+  "mpjpe_by_joint_mm": {
+    "nose": 84.1,
+    "leftShoulder": 64.0,
+    "rightShoulder": 68.4,
+    "leftElbow": 77.3,
+    "rightElbow": 80.9,
+    "leftWrist": 99.0,
+    "rightWrist": 101.2,
+    "leftHip": 16.6,
+    "rightHip": 16.6,
+    "leftKnee": 64.1,
+    "rightKnee": 63.2,
+    "leftAnkle": 87.3,
+    "rightAnkle": 86.6,
+    "leftHeel": 90.9,
+    "rightHeel": 87.4,
+    "leftFootIndex": 94.6,
+    "rightFootIndex": 89.7
+  },
+  "mpjpe_by_camera_elevation_mm": {
+    "-10..5deg": 74.3,
+    "5..15deg": 74.0,
+    "15..30deg": 75.8
+  }
+}

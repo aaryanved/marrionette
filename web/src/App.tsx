@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePoseStream } from './hooks/usePoseStream.js';
+import type { RetargetStatus } from './retarget/client.js';
 import type { SimulationRuntime, RuntimeStats } from './runtime.js';
 import { CameraGate } from './ui/CameraGate.js';
 import { CameraPanel } from './ui/CameraPanel.js';
@@ -10,18 +11,31 @@ export function App() {
   const { stream, status, source } = usePoseStream();
   const runtimeRef = useRef<SimulationRuntime | null>(null);
   const [simStats, setSimStats] = useState<RuntimeStats | null>(null);
+  const [retargetStatus, setRetargetStatus] = useState<RetargetStatus | null>(null);
+  const [runtime, setRuntime] = useState<SimulationRuntime | null>(null);
 
-  const onRuntime = useCallback((runtime: SimulationRuntime | null) => {
-    runtimeRef.current = runtime;
+  const onRuntime = useCallback((next: SimulationRuntime | null) => {
+    runtimeRef.current = next;
+    setRuntime(next);
   }, []);
+
+  useEffect(() => {
+    if (!runtime) return;
+    return runtime.onRetargetStatus(setRetargetStatus);
+  }, [runtime]);
 
   return (
     <main className="app">
       <section className="stage">
-        <Stage onStats={setSimStats} onRuntime={onRuntime} />
+        <Stage stream={stream} onStats={setSimStats} onRuntime={onRuntime} />
         <div className="stage__hud">
           <h1 className="wordmark">Marionette</h1>
-          <Telemetry stream={stream} source={source} sim={simStats} />
+          <Telemetry
+            stream={stream}
+            source={source}
+            sim={simStats}
+            retarget={retargetStatus}
+          />
         </div>
         <div className="stage__controls">
           <CameraPanel stream={stream} status={status} />
