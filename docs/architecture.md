@@ -64,6 +64,22 @@ device, and it is never entered silently. See
 ## Build status
 
 Implemented: camera capture, pose estimation, the tracking gate, the fallback
-clip path, the stage and overlay renderers, telemetry. Everything below the
-lifting stage in the diagram above is specified and not yet built; see
-`PROGRESS.md` for where the build currently is.
+clip path, the overlay renderer, telemetry, the MuJoCo WASM simulation, and
+the three.js robot renderer. The lifting, retargeting, and control stages are
+specified and not yet built; see `PROGRESS.md` for where the build currently
+is.
+
+## Robot and simulation
+
+The robot is Unitree H1 (19 actuated joints, 51.4 kg), simulated by MuJoCo
+3.13 compiled to WASM, stepping at 500 Hz. The browser downloads a
+precompiled, mesh-free 51 KB model and a separate 1.0 MB glTF of decimated
+visual meshes; see [decision 7](decisions/0007-precompiled-physics-model.md)
+and `physics/README.md`.
+
+Physics and rendering are coupled only by the renderer reading body
+transforms. Physics advances by wall-clock time at its fixed timestep with a
+capped backlog, so a slow frame means fewer draws, never a slower robot. A
+per-step sanity check catches NaN and diverging velocities, rolls back to the
+last good state, and increments the fault counter shown in the telemetry
+panel.

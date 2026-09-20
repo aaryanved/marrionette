@@ -3,19 +3,24 @@
 Webcam motion capture driving a physically simulated humanoid robot, entirely
 in the browser. Your video never leaves the tab.
 
-> **Build status:** phase 1 of 8. Pose estimation, the camera fallback path,
-> and the privacy scaffold are in. The robot, the physics, the retargeting
-> engine, and the trained balance policy are not yet. `PROGRESS.md` is the
-> authoritative record of what works today; nothing in this README describes
-> software that does not exist.
+> **Build status:** phase 2 of 8. Pose estimation, the camera fallback path,
+> the privacy scaffold, and the physically simulated robot are in. The
+> retargeting engine and the trained balance policy are not, so the robot
+> does not yet follow you — it falls over, which is exactly what phase 2 is
+> supposed to prove. `PROGRESS.md` is the authoritative record of what works
+> today; nothing in this README describes software that does not exist.
 
 ## What it does today
 
 Opening the page starts a bundled motion clip immediately — no onboarding, no
 modal, no permission wall. Granting the camera switches the pipeline to live
 MediaPipe pose estimation running as WASM in the tab, with a skeleton overlay
-on the preview and the tracked figure at full size on the stage. Declining the
-camera leaves the clip running.
+on the preview. Declining the camera leaves the clip running.
+
+The centre of the page is a Unitree H1 humanoid simulated by MuJoCo compiled
+to WASM: 19 actuated joints, 51.4 kg, stepping at 500 Hz under real gravity,
+joint limits, and contact. There is no controller yet, so it collapses from
+its home pose. Reset stands it back up.
 
 ## Privacy
 
@@ -56,12 +61,28 @@ without hardware.
 |---|---|
 | `web/` | React + TypeScript app, renderers, pose sources |
 | `retarget/` | Retargeting engine and the shared skeleton definitions |
-| `physics/` | MuJoCo humanoid config and WASM build setup |
+| `physics/` | MuJoCo humanoid model and the browser asset build |
 | `control/` | PD controller and residual policy inference |
 | `training/` | Offline PPO pipeline and evaluation |
 | `api/` | Thin Go benchmark-results backend |
 | `bench/` | Benchmark scripts and measured results |
 | `docs/` | Architecture, retargeting, privacy, decision records |
+
+## Offline toolchain
+
+The committed browser assets (`h1.mjb`, `h1.glb`, the fallback clip) are
+rebuilt with Python:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python physics/build_web_model.py
+.venv/bin/python physics/export_meshes.py
+node web/scripts/generate-fallback-clip.mjs
+```
+
+A clean checkout does not need any of this to run the app; see
+[`physics/README.md`](physics/README.md).
 
 ## Documentation
 

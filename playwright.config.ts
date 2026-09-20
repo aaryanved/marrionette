@@ -30,6 +30,11 @@ export default defineConfig({
             '--disable-background-timer-throttling',
             '--disable-backgrounding-occluded-windows',
             '--disable-renderer-backgrounding',
+            // Headless Chromium has no GPU here; ask for the software GL
+            // path explicitly so WebGL is available rather than silently
+            // unavailable.
+            '--use-gl=angle',
+            '--enable-unsafe-swiftshader',
           ],
         },
       },

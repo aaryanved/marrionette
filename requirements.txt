@@ -1,0 +1,8 @@
+# Offline toolchain: model compilation, mesh export, and RL training.
+# Install into a venv at the repository root:
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+mujoco==3.13.0
+numpy==2.5.3
+scipy==1.18.1
+trimesh==5.1.0
+fast_simplification==0.2.0

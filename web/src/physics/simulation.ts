@@ -1,0 +1,219 @@
+import type { MainModule, MjData, MjModel } from '@mujoco/mujoco';
+
+/**
+ * MuJoCo running in the browser.
+ *
+ * The runtime is served from this origin (see scripts/vendor-wasm.mjs) and
+ * the model is a precompiled .mjb with the visual meshes stripped out, so the
+ * physics download is 51 KB rather than the 14 MB of STL the Menagerie
+ * description carries. Meshes are the renderer's business, not the solver's.
+ */
+
+const RUNTIME_PATH = '/mujoco/mujoco.js';
+const MODEL_URL = '/physics/h1.mjb';
+const MODEL_PATH = '/h1.mjb';
+
+/** Velocity magnitude past which we call the solver diverged, in rad/s or m/s. */
+const VELOCITY_LIMIT = 500;
+
+export interface SimulationFaults {
+  /** Times the solver produced NaN or an exploding velocity and was reset. */
+  instability: number;
+}
+
+export interface BodyPose {
+  name: string;
+  /** Index into the flat xpos/xquat arrays. */
+  index: number;
+}
+
+type MujocoModule = MainModule;
+
+let runtimePromise: Promise<MujocoModule> | null = null;
+
+async function loadRuntime(): Promise<MujocoModule> {
+  if (!runtimePromise) {
+    runtimePromise = (async () => {
+      // Loaded from public/ at run time rather than through the bundler: the
+      // Emscripten glue resolves mujoco.wasm relative to its own module URL,
+      // so the two files have to stay next to each other. The URL is built at
+      // run time so the bundler does not try to resolve it during transform.
+      const url = new URL(RUNTIME_PATH, window.location.href).href;
+      const module = (await import(/* @vite-ignore */ url)) as {
+        default: (options?: unknown) => Promise<MujocoModule>;
+      };
+      return module.default();
+    })().catch((error) => {
+      runtimePromise = null;
+      throw error;
+    });
+  }
+  return runtimePromise;
+}
+
+export class RobotSimulation {
+  private readonly faults: SimulationFaults = { instability: 0 };
+
+  /** Last state known to be finite and bounded, for recovery after a blowup. */
+  private readonly snapshotQpos: Float64Array;
+  private readonly snapshotQvel: Float64Array;
+  private snapshotValid = false;
+  private accumulator = 0;
+
+  private constructor(
+    private readonly mujoco: MujocoModule,
+    private readonly model: MjModel,
+    private readonly data: MjData,
+    readonly bodies: readonly BodyPose[],
+  ) {
+    this.snapshotQpos = new Float64Array(model.nq);
+    this.snapshotQvel = new Float64Array(model.nv);
+  }
+
+  static async load(): Promise<RobotSimulation> {
+    const mujoco = await loadRuntime();
+
+    const response = await fetch(MODEL_URL);
+    if (!response.ok) throw new Error(`robot model unavailable (${response.status})`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    mujoco.FS.writeFile(MODEL_PATH, bytes);
+
+    const vfs = new mujoco.MjVFS();
+    let model: MjModel;
+    try {
+      model = mujoco.MjModel.from_binary_path(MODEL_PATH, vfs);
+    } finally {
+      vfs.delete();
+    }
+
+    const data = new mujoco.MjData(model);
+    const bodies: BodyPose[] = [];
+    for (let i = 0; i < model.nbody; i += 1) {
+      bodies.push({
+        name: mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_BODY.value, i),
+        index: i,
+      });
+    }
+
+    const simulation = new RobotSimulation(mujoco, model, data, bodies);
+    simulation.reset();
+    return simulation;
+  }
+
+  get timestep(): number {
+    return this.model.opt.timestep;
+  }
+
+  get time(): number {
+    return this.data.time;
+  }
+
+  get faultCounts(): Readonly<SimulationFaults> {
+    return this.faults;
+  }
+
+  /** Live view into body world positions, 3 floats per body. */
+  get xpos(): Float64Array {
+    return this.data.xpos as Float64Array;
+  }
+
+  /** Live view into body world orientations as w,x,y,z quaternions. */
+  get xquat(): Float64Array {
+    return this.data.xquat as Float64Array;
+  }
+
+  get qpos(): Float64Array {
+    return this.data.qpos as Float64Array;
+  }
+
+  get qvel(): Float64Array {
+    return this.data.qvel as Float64Array;
+  }
+
+  get ctrl(): Float64Array {
+    return this.data.ctrl as Float64Array;
+  }
+
+  /** Return to the model's home keyframe. */
+  reset(): void {
+    this.mujoco.mj_resetDataKeyframe(this.model, this.data, 0);
+    this.mujoco.mj_forward(this.model, this.data);
+    this.accumulator = 0;
+    this.takeSnapshot();
+  }
+
+  /**
+   * Advance the simulation by wall-clock seconds at the model's fixed
+   * timestep. Physics runs at its own rate; a slow render frame changes how
+   * often the robot is drawn, never how it behaves.
+   *
+   * @returns the number of physics steps taken.
+   */
+  advance(elapsedSeconds: number, maxSteps = 24): number {
+    // A long stall (backgrounded tab, blocking load) must not be repaid as a
+    // burst of hundreds of steps: drop the backlog instead.
+    this.accumulator = Math.min(this.accumulator + elapsedSeconds, maxSteps * this.timestep);
+
+    let steps = 0;
+    while (this.accumulator >= this.timestep && steps < maxSteps) {
+      this.mujoco.mj_step(this.model, this.data);
+      this.accumulator -= this.timestep;
+      steps += 1;
+
+      if (!this.isStable()) {
+        this.recover();
+        break;
+      }
+    }
+
+    if (steps > 0) this.takeSnapshot();
+    return steps;
+  }
+
+  /** Step exactly once, for deterministic tests and benchmarks. */
+  step(): void {
+    this.mujoco.mj_step(this.model, this.data);
+    if (!this.isStable()) this.recover();
+    else this.takeSnapshot();
+  }
+
+  dispose(): void {
+    this.data.delete();
+    this.model.delete();
+  }
+
+  /**
+   * A diverging solver shows up as NaN or as velocities no physical humanoid
+   * could reach. Either way the state is garbage and must not be rendered.
+   */
+  private isStable(): boolean {
+    const qvel = this.qvel;
+    for (let i = 0; i < qvel.length; i += 1) {
+      const v = qvel[i]!;
+      if (!Number.isFinite(v) || Math.abs(v) > VELOCITY_LIMIT) return false;
+    }
+    const qpos = this.qpos;
+    for (let i = 0; i < qpos.length; i += 1) {
+      if (!Number.isFinite(qpos[i]!)) return false;
+    }
+    return true;
+  }
+
+  private takeSnapshot(): void {
+    this.snapshotQpos.set(this.qpos);
+    this.snapshotQvel.set(this.qvel);
+    this.snapshotValid = true;
+  }
+
+  private recover(): void {
+    this.faults.instability += 1;
+    if (this.snapshotValid) {
+      this.qpos.set(this.snapshotQpos);
+      this.qvel.set(this.snapshotQvel);
+      this.mujoco.mj_forward(this.model, this.data);
+    } else {
+      this.reset();
+    }
+    this.accumulator = 0;
+  }
+}

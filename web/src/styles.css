@@ -156,8 +156,25 @@ body {
   gap: 16px;
 }
 
+.stage__actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.stage__error {
+  position: absolute;
+  inset: 50% 0 auto 0;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--bad);
+}
+
 .camera-panel {
   position: relative;
+  z-index: 1;
   width: 220px;
   aspect-ratio: 4 / 3;
   border: 1px solid var(--line);

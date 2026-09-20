@@ -5,7 +5,8 @@ what is next. Start here after any interruption.
 
 ## Current state
 
-**Phase 1 complete.** Phase 2 (robot model and physics scaffold) is next.
+**Phase 2 complete.** Phase 3 (2D-to-3D lifting and analytical retargeting) is
+next.
 
 ## Phase 1 — foundation, pose estimation, privacy scaffold
 
@@ -62,5 +63,66 @@ Done.
   budget figures come from the phase 8 benchmark scripts on real devices.
 
 ## Phase 2 — robot model and physics scaffold
+
+Done.
+
+- Unitree H1 from MuJoCo Menagerie vendored under `physics/h1/` with its
+  BSD-3-Clause licence. 19 actuated joints, 51.4 kg, 2 ms timestep.
+- MuJoCo 3.13.0 running natively (Python, for the build scripts and the
+  training pipeline) and as WASM in the browser, via the official
+  `@mujoco/mujoco` bindings — the same engine and the same model file in both
+  places.
+- `physics/build_web_model.py` compiles a mesh-free `.mjb` for the browser:
+  **51 KB instead of 56 MB**. It verifies the strip is dynamics-neutral by
+  rolling the full and stripped models out for 600 steps under identical
+  random torques; measured divergence is **0.0**, and the script refuses to
+  write the binary otherwise.
+- `physics/export_meshes.py` exports the visual meshes as one glTF,
+  **286k triangles down to 44k, 1.0 MB**, read from the compiled model so the
+  geometry matches what MuJoCo simulates.
+- three.js renderer with per-body groups driven from `xpos`/`xquat`, shadow
+  casting, a grid floor, and light/dark themes from `prefers-color-scheme`.
+- Fixed-timestep physics decoupled from rendering, with a backlog cap so a
+  stalled tab does not repay hundreds of steps in one frame.
+- Solver stability guard: NaN or a velocity past 500 rad/s rolls back to the
+  last good state and increments a visible fault counter.
+- No control at all, by design. The robot falls from its home pose, which is
+  what proves the physics and the renderer before control is layered on.
+
+### Verified
+
+- `npm test` — 20 unit tests pass, including five that run the **shipped**
+  WASM build against the **shipped** `.mjb`: degrees of freedom match the
+  source description, the home keyframe stands at 0.98 m, the robot falls and
+  settles without sinking through the floor, 2500 steps of random torque stay
+  finite, and a step costs under 1 ms.
+- `npx playwright test` — 7 end-to-end tests pass, now including a rendered
+  check that the robot simulates above 100 Hz with zero stability faults and
+  that its drawn silhouette is higher after Reset than after it has fallen.
+- Measured in the browser on this machine (dev build, software GL in the
+  headless runs, hardware GL interactively): **60 fps render, ~500 Hz
+  physics, 0.45–0.54 ms of physics per frame, 0 faults.** These are
+  development-time observations, not benchmark results; the reproducible
+  numbers come in phase 8.
+
+### Decisions made
+
+5. MuJoCo, because training and the demo must share one engine and one model.
+6. Unitree H1 rather than G1: fewer joints, and constraints tight enough that
+   retargeting is a real projection problem.
+7. Ship a precompiled mesh-free `.mjb` plus a separate decimated glTF, with
+   the strip verified dynamics-neutral rather than assumed to be.
+
+### Known gaps entering phase 3
+
+- The robot has no controller, so it collapses immediately. Phase 4 fixes
+  that; phase 5 and 6 make it recover from pushes.
+- Physics runs on the main thread alongside rendering. At 0.5 ms per frame it
+  is not close to the budget yet, but the fallback detection in phase 7 needs
+  a real measurement, not this observation.
+- The web bundle is 855 KB before compression, mostly three.js. Cold load is
+  a phase 8 concern and will need code splitting.
+
+## Phase 3 — 2D-to-3D lifting and analytical retargeting
 
 Next.

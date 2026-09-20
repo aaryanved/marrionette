@@ -1,22 +1,53 @@
 /**
- * Copy the MediaPipe vision WASM runtime out of node_modules and into
- * public/mediapipe so the app serves it from its own origin.
+ * Copy the WASM runtimes we depend on out of node_modules and into
+ * public/, so the app serves them from its own origin.
  *
  * Nothing about the pipeline should depend on a third-party CDN being
  * reachable at run time, and self-hosting keeps the network tab honest:
  * during a live session the only requests are to our own origin.
+ *
+ * Both runtimes resolve their .wasm payload relative to their own module
+ * URL, which is why each one is copied as a directory rather than being
+ * pulled through the bundler.
  */
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
-// The package does not export package.json, so locate it via its entry point.
-const entry = require.resolve('@mediapipe/tasks-vision');
-const source = join(dirname(entry), 'wasm');
-const target = new URL('../public/mediapipe/', import.meta.url);
 
-await rm(target, { recursive: true, force: true });
-await mkdir(target, { recursive: true });
-await cp(source, target, { recursive: true });
-console.log(`vendored MediaPipe wasm runtime from ${source}`);
+/**
+ * `only` restricts the copy to the files actually loaded at run time. The
+ * MuJoCo package also ships a multi-threaded build and source maps, which
+ * together triple the deployed asset size; the multi-threaded build needs
+ * cross-origin isolation headers we do not set.
+ *
+ * @type {Array<{ name: string, entry: string, subdir?: string, target: string, only?: string[] }>}
+ */
+const RUNTIMES = [
+  { name: 'MediaPipe vision', entry: '@mediapipe/tasks-vision', subdir: 'wasm', target: 'mediapipe' },
+  {
+    name: 'MuJoCo',
+    entry: '@mujoco/mujoco',
+    target: 'mujoco',
+    only: ['mujoco.js', 'mujoco.wasm'],
+  },
+];
+
+for (const runtime of RUNTIMES) {
+  // These packages do not export package.json, so locate them via their entry.
+  const entry = require.resolve(runtime.entry);
+  const source = runtime.subdir ? join(dirname(entry), runtime.subdir) : dirname(entry);
+  const target = new URL(`../public/${runtime.target}/`, import.meta.url);
+
+  await rm(target, { recursive: true, force: true });
+  await mkdir(target, { recursive: true });
+  if (runtime.only) {
+    for (const file of runtime.only) {
+      await cp(join(source, file), new URL(file, target));
+    }
+  } else {
+    await cp(source, target, { recursive: true });
+  }
+  console.log(`vendored ${runtime.name} runtime from ${source}`);
+}
