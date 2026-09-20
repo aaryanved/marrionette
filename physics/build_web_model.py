@@ -40,6 +40,18 @@ HOME_QPOS = (
     "0 0 0 0 0 0 0 0 0"
 )
 
+# End-effector sites. MuJoCo sites are massless and collision-free, so adding
+# them cannot change the dynamics, and they give the IK stage and the renderer
+# named points to aim at. Positions are the link tip offsets read off the
+# Menagerie collision geometry.
+SITES = {
+    "left_elbow_link": ("left_hand", "0 0 -0.26"),
+    "right_elbow_link": ("right_hand", "0 0 -0.26"),
+    "left_ankle_link": ("left_foot", "0.06 0 -0.05"),
+    "right_ankle_link": ("right_foot", "0.06 0 -0.05"),
+    "torso_link": ("chest", "0 0 0.3"),
+}
+
 WEB_SCENE = """
   <visual>
     <global azimuth="160" elevation="-20"/>
@@ -73,6 +85,12 @@ def strip_visuals(tree: ET.ElementTree) -> ET.ElementTree:
     # The mesh directory no longer exists relative to the generated file.
     for compiler in root.findall("compiler"):
         compiler.attrib.pop("meshdir", None)
+
+    for body in root.iter("body"):
+        site = SITES.get(body.get("name", ""))
+        if site is not None:
+            name, pos = site
+            ET.SubElement(body, "site", {"name": name, "pos": pos, "group": "4"})
 
     # The visual default class is now unused; leaving it would reference a
     # material that no longer has a texture behind it.

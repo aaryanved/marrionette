@@ -1,0 +1,404 @@
+{
+  "model": "unitree_h1",
+  "source": "physics/generated/h1_web.xml",
+  "generator": "physics/export_joint_map.py",
+  "timestep": 0.002,
+  "mass": 51.437,
+  "nq": 26,
+  "nv": 25,
+  "nu": 19,
+  "joints": [
+    {
+      "name": "left_hip_yaw",
+      "actuator": 0,
+      "qposAdr": 7,
+      "dofAdr": 6,
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -0.43,
+        0.43
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_hip_roll",
+      "actuator": 1,
+      "qposAdr": 8,
+      "dofAdr": 7,
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "range": [
+        -0.43,
+        0.43
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_hip_pitch",
+      "actuator": 2,
+      "qposAdr": 9,
+      "dofAdr": 8,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -1.57,
+        1.57
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_knee",
+      "actuator": 3,
+      "qposAdr": 10,
+      "dofAdr": 9,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -0.26,
+        2.05
+      ],
+      "torqueLimit": 300.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_ankle",
+      "actuator": 4,
+      "qposAdr": 11,
+      "dofAdr": 10,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -0.87,
+        0.52
+      ],
+      "torqueLimit": 40.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_hip_yaw",
+      "actuator": 5,
+      "qposAdr": 12,
+      "dofAdr": 11,
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -0.43,
+        0.43
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_hip_roll",
+      "actuator": 6,
+      "qposAdr": 13,
+      "dofAdr": 12,
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "range": [
+        -0.43,
+        0.43
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_hip_pitch",
+      "actuator": 7,
+      "qposAdr": 14,
+      "dofAdr": 13,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -1.57,
+        1.57
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_knee",
+      "actuator": 8,
+      "qposAdr": 15,
+      "dofAdr": 14,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -0.26,
+        2.05
+      ],
+      "torqueLimit": 300.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_ankle",
+      "actuator": 9,
+      "qposAdr": 16,
+      "dofAdr": 15,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -0.87,
+        0.52
+      ],
+      "torqueLimit": 40.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "torso",
+      "actuator": 10,
+      "qposAdr": 17,
+      "dofAdr": 16,
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -2.35,
+        2.35
+      ],
+      "torqueLimit": 200.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_shoulder_pitch",
+      "actuator": 11,
+      "qposAdr": 18,
+      "dofAdr": 17,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -2.87,
+        2.87
+      ],
+      "torqueLimit": 40.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_shoulder_roll",
+      "actuator": 12,
+      "qposAdr": 19,
+      "dofAdr": 18,
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "range": [
+        -0.34,
+        3.11
+      ],
+      "torqueLimit": 40.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_shoulder_yaw",
+      "actuator": 13,
+      "qposAdr": 20,
+      "dofAdr": 19,
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -1.3,
+        4.45
+      ],
+      "torqueLimit": 18.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "left_elbow",
+      "actuator": 14,
+      "qposAdr": 21,
+      "dofAdr": 20,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -1.25,
+        2.61
+      ],
+      "torqueLimit": 18.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_shoulder_pitch",
+      "actuator": 15,
+      "qposAdr": 22,
+      "dofAdr": 21,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -2.87,
+        2.87
+      ],
+      "torqueLimit": 40.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_shoulder_roll",
+      "actuator": 16,
+      "qposAdr": 23,
+      "dofAdr": 22,
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "range": [
+        -3.11,
+        0.34
+      ],
+      "torqueLimit": 40.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_shoulder_yaw",
+      "actuator": 17,
+      "qposAdr": 24,
+      "dofAdr": 23,
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "range": [
+        -4.45,
+        1.3
+      ],
+      "torqueLimit": 18.0,
+      "damping": 1.0,
+      "armature": 0.1
+    },
+    {
+      "name": "right_elbow",
+      "actuator": 18,
+      "qposAdr": 25,
+      "dofAdr": 24,
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "range": [
+        -1.25,
+        2.61
+      ],
+      "torqueLimit": 18.0,
+      "damping": 1.0,
+      "armature": 0.1
+    }
+  ],
+  "segments": {
+    "thigh": 0.4,
+    "shank": 0.4,
+    "upperArm": 0.333162,
+    "hipHalfWidth": 0.0875,
+    "shoulderHalfWidth": 0.15535,
+    "pelvisToShoulder": 0.42999
+  },
+  "offsets": {
+    "leftShoulderTilt": 0.436329,
+    "rightShoulderTilt": -0.436329,
+    "leftHipYawLink": [
+      0.0,
+      0.0875,
+      -0.1742
+    ],
+    "rightHipYawLink": [
+      0.0,
+      -0.0875,
+      -0.1742
+    ]
+  },
+  "homeQpos": [
+    0.0,
+    0.0,
+    0.98,
+    1.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.4,
+    0.8,
+    -0.4,
+    0.0,
+    0.0,
+    -0.4,
+    0.8,
+    -0.4,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ]
+}
