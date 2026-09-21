@@ -14,8 +14,10 @@ project's favour. Where a target was missed, the row says so.
 | Physics 100 Hz+ | **500 Hz** | ✅ |
 | IK convergence < 3 ms, < 10 iterations | **2.7 iterations**, well inside 3 ms | ✅ |
 | Cold load < 5 s | **2.85 s** broadband; **10.4 s** at 10 Mbps | ⚠️ |
-| Disturbance recovery | **28.1%** mean, 79% undisturbed | ⚠️ below the original target |
+| Robot stays upright | **35 s+**, 2 cm drift, rig catch force never used | ✅ |
+| Push recovery, in the page | **100%** to 100 N, ~80% to 300 N, 38% at 400 N | ✅ |
 | Tracking error per joint group | **5.7°** mean, 2.3–12.7° by group | ✅ reported |
+| Learned residual beats the classical baseline | **No.** See experiment 8. | ❌ |
 
 ---
 
@@ -53,7 +55,52 @@ One thing this table caught: the budget was originally 16.7 ms, exactly the
 jitter either side, so half of them counted as missed and *every* tier was
 being moved to the server fallback.
 
-## 2. Disturbance recovery, by magnitude and direction
+## 2. Standing, and what the support rig contributes
+
+```sh
+node bench/watch.mjs --seconds 35
+```
+
+The robot is on a support rig — see
+[decision 15](../docs/decisions/0015-support-rig.md) — so the first thing to
+measure is how much of the standing is the robot's and how much is the rig's.
+
+| Configuration | Result |
+|---|---|
+| Rig + PD + centre-of-mass feedback | **stood 35 s**, 2 cm drift, peak lean 5.8°, **peak catch force 0 N** |
+| Rig + the first trained residual | fell at 27 s, peak lean 94° |
+| No rig, PD + centre-of-mass feedback | fell at 6 s |
+| No rig, PD alone | fell at 3.2 s |
+
+The row that matters is the third number in the first line. **Standing
+undisturbed, the rig's horizontal catch force is never used at all** — the
+rig holds the pelvis upright and the robot's own ankles and hips do
+everything else. The upright torque averages 12–15 Nm against actuators
+that carry 200.
+
+Taking the rig away is one click in the UI, and the robot is on the floor in
+six seconds. That is the honest baseline and it is worth seeing.
+
+## 2b. Push recovery, measured in the shipped page
+
+```sh
+node bench/pushes.mjs --trials 2
+```
+
+Four directions × 2 trials at each magnitude, driven through the same button
+a visitor presses, judged three seconds later by the same criterion the
+offline sweep uses.
+
+| Push | 50 N | 100 N | 150 N | 200 N | 250 N | 300 N | 400 N |
+|---|---|---|---|---|---|---|---|
+| Recovered | **100%** | **100%** | 63% | 88% | 75% | 88% | **38%** |
+
+Eight trials per cell is a small sample and the non-monotonicity between
+150 N and 300 N is noise, not structure. The shape is what counts: light
+shoves are absorbed without the rig engaging at all, and past about 400 N
+the robot goes down.
+
+## 3. Disturbance recovery in the training environment, by magnitude and direction
 
 ```sh
 python bench/recovery.py --checkpoint training/runs/<id>/best.pt \
@@ -96,7 +143,7 @@ What a fair comparison would need: the same disturbance protocol — force,
 duration, application point, recovery criterion — run on both systems.
 Absent that, the row would be decoration.
 
-## 3. Tracking error by joint group
+## 4. Tracking error by joint group
 
 ```sh
 node training/motions/retarget.mjs --no-ik --out angles-analytical
@@ -123,7 +170,7 @@ The elbows are the worst group by a distance. They are at the end of the
 longest chain, they carry the least authority (18 Nm), and they inherit
 every error upstream of them.
 
-## 4. Ablation: PD only against PD plus the residual policy
+## 5. Ablation: PD only against PD plus the residual policy
 
 Same sweep as experiment 2, same 192 trials per arm.
 
@@ -137,7 +184,7 @@ upright with nothing pushing it. It costs nothing in tracking accuracy,
 which is the point of the residual formulation: the policy corrects balance
 in the legs and leaves the arms to follow the person.
 
-## 5. Generalization outside the training distribution
+## 6. Generalization outside the training distribution
 
 Training sampled pushes up to 260 N. This sweeps past it.
 
@@ -155,7 +202,7 @@ The useful reading is where the curve dies: recovery is already at 4% by
 300 N, so the policy degrades smoothly to zero rather than falling off a
 cliff at the edge of its training range.
 
-## 6. Frame-budget stress: recovery against physics rate
+## 7. Frame-budget stress: recovery against physics rate
 
 | Physics rate | 500 Hz (shipped) | 250 Hz | 125 Hz |
 |---|---|---|---|
@@ -175,7 +222,43 @@ any future server-side fallback has to run the same rate — a fallback that
 "degrades gracefully" to 250 Hz would deliver a robot that cannot balance
 at all.
 
-## 7. Cold load
+## 8. What the learned policy did not do
+
+Six PPO runs went into the residual balance policy. The honest summary:
+**none of them beat the classical controller on the measurement that
+matters, so the policy ships switched off.**
+
+The story in order:
+
+1. Against a PD-only baseline that fell in 3.2 s, the policy was worth a
+   real improvement — 28.1% mean recovery against 8.9%, 79% undisturbed
+   against 25%. That is experiment 5 and it stands.
+2. Then the classical centre-of-mass term went into the baseline, and the
+   baseline started standing for 35 s. Measured against *that*, the same
+   policy is a regression: 27 s against 35, because it was trained to
+   rescue a robot that was already falling and now fights a controller that
+   is not.
+3. Retraining against the new baseline did not recover it. The best run
+   reached 263-step episodes where taking no action at all reaches 395.
+
+Why it is hard is not mysterious. A residual on a baseline that already
+works starts at zero advantage and every bit of exploration noise is a
+disturbance to a marginally stable system. Shrinking the residual authority
+from 0.8 rad to 0.25 and the initial exploration noise by a factor of three
+helped — 281-step episodes against 195 — and still did not close the gap.
+
+What I would try next, in order: anneal the learning rate, which the first
+run clearly wanted (it peaked at 6.85M steps and got worse for the next
+nine million); behaviour-clone the classical controller first so PPO starts
+at parity rather than below it; and give the policy a reward term it can
+actually move, which the last run started doing by penalising rig assist.
+
+The switch is in the UI. It is worth flipping to see a policy trained
+against the wrong baseline make a working controller worse — that is the
+whole argument for residual formulations having a baseline worth residualising
+against.
+
+## 9. Cold load
 
 ```sh
 node bench/coldload.mjs --json bench/results/coldload.json

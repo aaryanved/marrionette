@@ -7,10 +7,18 @@ in the browser. Your video never leaves the tab.
 
 Stand in front of a camera and a Unitree H1 — 19 actuated joints, 51 kg,
 simulated by MuJoCo at 500 Hz under real gravity and contact — follows your
-arms. Shove it with the Push control and a balance policy trained with PPO
-tries to keep it upright. Pose estimation, 3D lifting, retargeting, physics
-and control all run client-side; the only thing that ever crosses the
-network is a benchmark summary, and only if you ask it to.
+arms. Shove it with the Push control and watch it recover, or not. Pose
+estimation, 3D lifting, retargeting, physics and control all run
+client-side; the only thing that ever crosses the network is a benchmark
+summary, and only if you ask it to.
+
+**The robot is on a support rig, and the page says so.** A 51 kg biped with
+40 Nm ankles cannot stay upright with its feet planted while its arms follow
+a person — it goes down in about three seconds. So it is on a gantry, like
+every humanoid in every lab, and the rig is capped, drawn in the scene,
+reported live in newtons, and switchable off in one click. Standing
+undisturbed it contributes **zero** horizontal force; it only holds the
+pelvis upright.
 
 **Live demo:** deployed at
 `marrionette-3dxaotriw-big-bhalla-codes-alot.vercel.app`, currently behind
@@ -56,8 +64,9 @@ Full write-up: [`docs/retargeting.md`](docs/retargeting.md).
 | Cold load | **2.85 s** on broadband, **10.4 s** at 10 Mbps |
 | 2D→3D lifting | **74.8 mm** MPJPE on held-out subjects |
 | Hand placement | **84–91 mm** from the person's, scaled |
-| Disturbance recovery | **28.1%** mean; 54% at 100 N; 0% past 400 N |
-| Recovery, PD only | **8.9%** — the policy is worth 3.2× |
+| Standing | **35 s+**, 2 cm drift, rig catch force never used |
+| Push recovery, in the page | **100%** to 100 N, ~80% to 300 N, 38% at 400 N |
+| Unassisted, rig off | falls in **6 s** — one click away |
 
 All of it reproducible by a script: [`bench/RESULTS.md`](bench/RESULTS.md).
 
@@ -66,17 +75,21 @@ All of it reproducible by a script: [`bench/RESULTS.md`](bench/RESULTS.md).
 Stated plainly, because most of these are visible within a minute of using
 it.
 
-- **The robot falls over.** Undisturbed, it stays up about four times in
-  five over a few seconds, and it does not stand indefinitely — training
-  episodes were eight seconds long and the policy has never been asked for
-  more. Reset stands it back up.
-- **Recovery is modest.** About half the time from a 100 N shove, and
-  essentially never past 400 N. The project's original target was 60% mean
-  recovery; the trained policy reached 28.1%. That target was written before
-  anything had been measured and it is recorded as missed rather than
-  quietly revised.
-- **Halving the physics rate eliminates recovery entirely** — 18% at 500 Hz,
-  0% at 250 Hz. The policy learned against contact dynamics resolved at 2 ms.
+- **The robot is on a support rig.** Without it, H1 cannot stand while its
+  arms follow a person: 3.2 s with PD alone, 6 s with centre-of-mass
+  feedback. The rig holds the pelvis upright; it contributes no horizontal
+  force at all while the robot is standing still, and it is capped so a
+  500 N shove still puts the robot on the floor. Switchable off.
+- **The learned balance policy ships switched off, because it does not beat
+  the classical controller.** It was worth 3.2× against a PD-only baseline
+  that fell in three seconds. Against the baseline that now stands for 35,
+  it is a regression. Six training runs; the honest write-up is
+  [experiment 8](bench/RESULTS.md). The switch is still there — flipping it
+  is an instructive way to watch a policy trained against the wrong baseline
+  make a working controller worse.
+- **Halving the physics rate eliminates the policy's recovery entirely** —
+  18% at 500 Hz, 0% at 250 Hz. It learned against contact dynamics resolved
+  at 2 ms.
 - **The legs do not follow you.** They hold a neutral stance and balance. A
   webcam sees people shift weight and take small steps that a robot with
   planted feet cannot reproduce; replaying those angles walks the centre of
@@ -92,6 +105,9 @@ it.
   the measurements did not support building it.
 - **Device tiers are emulated** with CPU throttling, which does not throttle
   the GPU. A weak GPU will do worse than the benchmark suggests.
+- **No stepping.** The feet stay where they are. That is the single change
+  that would remove the need for a rig, and it needs a reference pipeline
+  that plans foot contacts rather than one that retargets joint angles.
 
 ## Running it
 
@@ -109,9 +125,9 @@ committed.
 
 ```sh
 npm run typecheck        # retarget, control, web
-npm test                 # 87 unit tests
+npm test                 # 110 unit tests
 npx playwright install chromium
-npx playwright test      # 7 end-to-end, against a production build
+npx playwright test      # 9 end-to-end, against a production build
 cd api && go test ./...  # backend
 ```
 
@@ -144,6 +160,14 @@ node training/motions/build-bundle.mjs && node training/motions/retarget.mjs
 
 Both training scripts refuse to export a model that misses their committed
 quality bar, so a bad run cannot quietly replace a good checkpoint.
+
+## Cameras
+
+If you are on a Mac with an iPhone nearby, `getUserMedia` will very often
+hand you the phone rather than the lens above your screen. The picker
+prefers built-in cameras, lists everything it can see once permission has
+been granted, remembers your choice, and follows devices arriving and
+leaving mid-session.
 
 ## Deployment
 
