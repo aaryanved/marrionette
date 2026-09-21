@@ -40,6 +40,24 @@ PHYSICS_STEPS_PER_ACTION = 10
 # step. Mirrors DEFAULT_PD_OPTIONS.constraintSmoothing in control/src/pd.ts.
 CONSTRAINT_SMOOTHING = 0.02
 
+# Classical balance, mirroring control/src/balance.ts. The policy is a
+# residual on top of this, not a replacement for it: a baseline that can
+# already stand is what makes "residual" mean anything.
+BALANCE_ANKLE_POSITION = 25.0
+BALANCE_ANKLE_VELOCITY = 5.0
+BALANCE_HIP_ROLL_POSITION = 25.0
+BALANCE_HIP_ROLL_VELOCITY = 5.0
+BALANCE_LIMIT = 0.5
+
+# The support rig, mirroring control/src/supportRig.ts.
+RIG_UPRIGHT_STIFFNESS = 200.0
+RIG_UPRIGHT_DAMPING = 20.0
+RIG_UPRIGHT_LIMIT = 150.0
+RIG_CATCH_STIFFNESS = 800.0
+RIG_CATCH_DAMPING = 80.0
+RIG_CATCH_LIMIT_BW = 0.25
+RIG_DEADBAND = 0.08
+
 PELVIS_BODY = "pelvis"
 FOOT_SITES = ("left_foot", "right_foot")
 TORSO_BODY = "torso_link"
@@ -111,7 +129,7 @@ class PushSchedule:
 
 @dataclasses.dataclass
 class EnvConfig:
-    episode_seconds: float = 8.0
+    episode_seconds: float = 20.0
     # How far the policy may move each joint away from the reference, in
     # radians. Authority is not uniform: the legs are what balance the robot
     # and need real room, while the arms are what a viewer is watching and
@@ -121,6 +139,8 @@ class EnvConfig:
     residual_scale_arms: float = 0.2
     # Replace the reference's leg angles with NEUTRAL_LEG_POSE.
     neutral_legs: bool = True
+    # Run the support rig. Off is the unassisted-balance ablation.
+    support_rig: bool = True
     randomization: DomainRandomization = dataclasses.field(default_factory=DomainRandomization)
     pushes: PushSchedule = dataclasses.field(default_factory=PushSchedule)
     # Reward weights.
@@ -244,6 +264,11 @@ class H1BalanceEnv:
             ]
         )
 
+        self.ankle_indices = [i for i, n in enumerate(self.joint_names) if n.endswith("ankle")]
+        self.hip_roll_indices = [
+            i for i, n in enumerate(self.joint_names) if n.endswith("hip_roll")
+        ]
+
         self.pelvis_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, PELVIS_BODY)
         self.torso_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, TORSO_BODY)
         self.foot_site_ids = [
@@ -266,6 +291,7 @@ class H1BalanceEnv:
         self._push_force = np.zeros(3)
         self._smoothed_constraint = np.zeros(self.action_size)
         self._previous_com = np.zeros(3)
+        self._balance_com = np.zeros(3)
         self._window_offset: int | None = None
         self._push_steps_left = 0
         self._pending_push: float | None = None
@@ -315,6 +341,7 @@ class H1BalanceEnv:
         mujoco.mj_forward(self.model, self.data)
         self._settle_on_ground()
         self._previous_com[:] = self.data.subtree_com[0]
+        self._balance_com = self.data.subtree_com[0].copy()
 
         self._previous_action[:] = 0
         self._smoothed_constraint[:] = 0
@@ -351,8 +378,14 @@ class H1BalanceEnv:
 
         torque_sum = 0.0
         for _ in range(PHYSICS_STEPS_PER_ACTION):
-            torque = self._pd_torque(target)
+            # Classical balance is recomputed every physics step, exactly as
+            # the browser does it. At the policy's 50 Hz the same gains are
+            # unstable.
+            stepped = self._with_balance(target)
+            torque = self._pd_torque(stepped)
             self.data.ctrl[:] = torque
+            self.data.xfrc_applied[:] = 0
+            self._apply_support()
             self._apply_push()
             mujoco.mj_step(self.model, self.data)
             torque_sum += float(np.mean(np.square(torque / self.torque_limit)))
@@ -368,6 +401,79 @@ class H1BalanceEnv:
 
         info = {"fell": fell, **terms}
         return observation, reward, done, info
+
+    def _with_balance(self, target: np.ndarray) -> np.ndarray:
+        """Add the classical centre-of-mass correction to a joint target."""
+        offset = self._support_offset_world()
+        velocity = self._com_velocity_world()
+
+        sagittal = float(
+            np.clip(
+                BALANCE_ANKLE_POSITION * offset[0] + BALANCE_ANKLE_VELOCITY * velocity[0],
+                -BALANCE_LIMIT,
+                BALANCE_LIMIT,
+            )
+        )
+        lateral = float(
+            np.clip(
+                BALANCE_HIP_ROLL_POSITION * offset[1]
+                + BALANCE_HIP_ROLL_VELOCITY * velocity[1],
+                -BALANCE_LIMIT,
+                BALANCE_LIMIT,
+            )
+        )
+
+        out = target.copy()
+        out[self.ankle_indices] += sagittal
+        out[self.hip_roll_indices] += lateral
+        return np.clip(out, self.joint_range[:, 0], self.joint_range[:, 1])
+
+    def _support_offset_world(self) -> np.ndarray:
+        feet = np.mean([self.data.site_xpos[i] for i in self.foot_site_ids], axis=0)
+        return (self.data.subtree_com[0] - feet)[:2]
+
+    def _com_velocity_world(self) -> np.ndarray:
+        return ((self.data.subtree_com[0] - self._balance_com) / self.model.opt.timestep)[:2]
+
+    def _apply_support(self) -> None:
+        """The support rig: holds the pelvis upright, catches large excursions.
+
+        Mirrors control/src/supportRig.ts. H1 cannot stay upright with its
+        feet planted while its arms follow a person, so it is on a rig and
+        the page says so.
+        """
+        if not self.config.support_rig:
+            self._balance_com = self.data.subtree_com[0].copy()
+            return
+
+        rotation = self.data.xmat[self.pelvis_id].reshape(3, 3)
+        up = rotation @ np.array([0.0, 0.0, 1.0])
+        torque = RIG_UPRIGHT_STIFFNESS * np.cross(up, np.array([0.0, 0.0, 1.0]))
+        torque -= RIG_UPRIGHT_DAMPING * self.data.qvel[3:6]
+        torque[2] = 0.0
+        magnitude = float(np.linalg.norm(torque))
+        if magnitude > RIG_UPRIGHT_LIMIT:
+            torque *= RIG_UPRIGHT_LIMIT / magnitude
+
+        offset = self._support_offset_world()
+        velocity = self._com_velocity_world()
+        self._balance_com = self.data.subtree_com[0].copy()
+
+        force = np.zeros(3)
+        excursion = float(np.linalg.norm(offset))
+        if excursion > RIG_DEADBAND:
+            unit = offset / excursion
+            force[:2] = -(
+                RIG_CATCH_STIFFNESS * (excursion - RIG_DEADBAND) * unit
+                + RIG_CATCH_DAMPING * velocity
+            )
+            limit = RIG_CATCH_LIMIT_BW * float(self.model.body_mass.sum()) * 9.81
+            magnitude = float(np.linalg.norm(force[:2]))
+            if magnitude > limit:
+                force[:2] *= limit / magnitude
+
+        self.data.xfrc_applied[self.pelvis_id, :3] += force
+        self.data.xfrc_applied[self.pelvis_id, 3:6] += torque
 
     def _pd_torque(self, target: np.ndarray) -> np.ndarray:
         """Exactly the law in control/src/pd.ts, including the filter.
@@ -414,9 +520,8 @@ class H1BalanceEnv:
         self._push_steps_left = int(self.config.pushes.duration_s / self.model.opt.timestep)
 
     def _apply_push(self) -> None:
-        self.data.xfrc_applied[:] = 0
         if self._push_steps_left > 0:
-            self.data.xfrc_applied[self.torso_id, :3] = self._push_force
+            self.data.xfrc_applied[self.torso_id, :3] += self._push_force
             self._push_steps_left -= 1
 
     # ------------------------------------------------------------------ #

@@ -49,6 +49,18 @@ export function isStableState(
  */
 const HOME_ROOT = ROBOT.homeQpos.slice(0, 7);
 
+/**
+ * The stance the robot stands up in before a reference arrives. Mirrors
+ * NEUTRAL_LEG_POSE in the training environment and `composeReference` in
+ * @marionette/control; the arms start at zero, which is a valid pose to
+ * hold.
+ */
+const NEUTRAL_STANCE: readonly number[] = ROBOT.joints.map((joint) => {
+  if (joint.name.endsWith('knee')) return 0.1;
+  if (joint.name.endsWith('ankle')) return -0.1;
+  return 0;
+});
+
 /** A disturbance applied to the robot's torso. */
 export interface Push {
   /** Force in newtons, in world coordinates. */
@@ -128,6 +140,8 @@ export class RobotSimulation {
   private footSiteIds: number[] = [];
   private pushStepsLeft = 0;
   private readonly pushForce = new Float64Array(3);
+  /** Support rig wrench for the pelvis: force then torque. */
+  private readonly supportWrench = new Float64Array(6);
 
   private constructor(
     private readonly mujoco: MujocoModule,
@@ -218,6 +232,20 @@ export class RobotSimulation {
     return (this.data.subtree_com as Float64Array).subarray(0, 3);
   }
 
+  /**
+   * Horizontal distance from the centre of mass to the midpoint of the
+   * feet, in metres. This is the number that decides whether the robot is
+   * about to fall over: H1's support polygon runs from 35 mm behind the
+   * ankle to 180 mm in front of it.
+   */
+  get centreOfMassOffset(): number {
+    const com = this.centreOfMass;
+    const feet = this.footPositions;
+    const midX = ((feet[0] ?? 0) + (feet[3] ?? 0)) / 2;
+    const midY = ((feet[1] ?? 0) + (feet[4] ?? 0)) / 2;
+    return Math.hypot((com[0] ?? 0) - midX, (com[1] ?? 0) - midY);
+  }
+
   /** World positions of the two foot sites, 3 floats each. */
   get footPositions(): Float64Array {
     const sites = this.data.site_xpos as Float64Array;
@@ -242,6 +270,33 @@ export class RobotSimulation {
 
   get pushActive(): boolean {
     return this.pushStepsLeft > 0;
+  }
+
+  /** Total mass of the robot, in kilograms. */
+  get massKg(): number {
+    const masses = this.model.body_mass as Float64Array;
+    let total = 0;
+    for (let i = 0; i < masses.length; i += 1) total += masses[i] ?? 0;
+    return total;
+  }
+
+  /** Pelvis angular velocity, world coordinates. */
+  get pelvisAngularVelocity(): readonly [number, number, number] {
+    const qvel = this.qvel;
+    return [qvel[3] ?? 0, qvel[4] ?? 0, qvel[5] ?? 0];
+  }
+
+  /**
+   * Set the support rig's wrench on the pelvis. Applied every physics step
+   * until changed; zero it to take the robot off the rig.
+   */
+  setSupportWrench(force: readonly number[], torque: readonly number[]): void {
+    this.supportWrench[0] = force[0] ?? 0;
+    this.supportWrench[1] = force[1] ?? 0;
+    this.supportWrench[2] = force[2] ?? 0;
+    this.supportWrench[3] = torque[0] ?? 0;
+    this.supportWrench[4] = torque[1] ?? 0;
+    this.supportWrench[5] = torque[2] ?? 0;
   }
 
   get driveMode(): DriveMode {
@@ -319,14 +374,68 @@ export class RobotSimulation {
     this.controller = controller;
   }
 
-  /** Return to the model's home keyframe. */
-  reset(): void {
-    this.mujoco.mj_resetDataKeyframe(this.model, this.data, 0);
+  /**
+   * Stand the robot up at the pose the controller is about to ask for.
+   *
+   * Not the model's home keyframe. That is a deep squat — knees at 0.8 rad —
+   * and the controller's reference is a near-straight stance, so starting
+   * there hands the PD controller a 0.7 rad error on each knee at t=0. It
+   * does exactly what it is told: 174 Nm of knee extension, the robot
+   * launches itself at 1 m/s, spends a third of a second airborne, and
+   * comes down badly. It falls at 1.4 s, every time, before anyone has
+   * touched anything.
+   *
+   * The balance policy cannot save that. Every training episode begins at
+   * the reference pose with the feet settled on the floor, so a robot
+   * jumping out of a squat is a state it has never seen.
+   *
+   * @param reference joint angles to stand up in, or neutral if omitted
+   */
+  reset(reference?: ArrayLike<number>): void {
+    this.mujoco.mj_resetData(this.model, this.data);
+
+    const qpos = this.qpos;
+    // Upright, at a height that leaves the feet clear of the floor; the
+    // settle step below puts them down.
+    qpos[0] = 0;
+    qpos[1] = 0;
+    qpos[2] = 1.1;
+    qpos[3] = 1;
+    qpos[4] = 0;
+    qpos[5] = 0;
+    qpos[6] = 0;
+
+    for (let i = 0; i < this.jointQposAdr.length; i += 1) {
+      const target = reference?.[i];
+      const fallback = NEUTRAL_STANCE[i] ?? 0;
+      qpos[this.jointQposAdr[i]!] =
+        typeof target === 'number' && Number.isFinite(target) ? target : fallback;
+    }
+
+    this.qvel.fill(0);
     this.mujoco.mj_forward(this.model, this.data);
+    this.settleOnGround();
+
     this.pushStepsLeft = 0;
     this.pushForce.fill(0);
+    this.supportWrench.fill(0);
     this.accumulator = 0;
     this.takeSnapshot();
+  }
+
+  /**
+   * Drop the root until the lower foot rests on the floor.
+   *
+   * Two millimetres of clearance rather than zero: the foot collision
+   * capsules sit slightly below the site, and starting them interpenetrating
+   * produces a contact impulse of its own.
+   */
+  private settleOnGround(): void {
+    const feet = this.footPositions;
+    const lowest = Math.min(feet[2] ?? 0, feet[5] ?? 0);
+    const qpos = this.qpos;
+    qpos[2] = (qpos[2] ?? 0) - (lowest - 0.02);
+    this.mujoco.mj_forward(this.model, this.data);
   }
 
   /**
@@ -354,7 +463,7 @@ export class RobotSimulation {
     let steps = 0;
     while (this.accumulator >= this.timestep && steps < maxSteps) {
       this.controller?.(this);
-      this.writePushForce();
+      this.writeExternalForces();
       this.mujoco.mj_step(this.model, this.data);
       this.accumulator -= this.timestep;
       steps += 1;
@@ -369,14 +478,22 @@ export class RobotSimulation {
     return steps;
   }
 
-  private writePushForce(): void {
+  /**
+   * Write the external wrenches for this step: the support rig on the
+   * pelvis, a visitor's shove on the torso.
+   */
+  private writeExternalForces(): void {
     const applied = this.data.xfrc_applied as Float64Array;
     applied.fill(0);
+
+    const pelvis = this.pelvisBodyId * 6;
+    for (let i = 0; i < 6; i += 1) applied[pelvis + i] = this.supportWrench[i]!;
+
     if (this.pushStepsLeft > 0) {
-      const base = this.torsoBodyId * 6;
-      applied[base] = this.pushForce[0]!;
-      applied[base + 1] = this.pushForce[1]!;
-      applied[base + 2] = this.pushForce[2]!;
+      const torso = this.torsoBodyId * 6;
+      applied[torso] = (applied[torso] ?? 0) + this.pushForce[0]!;
+      applied[torso + 1] = (applied[torso + 1] ?? 0) + this.pushForce[1]!;
+      applied[torso + 2] = (applied[torso + 2] ?? 0) + this.pushForce[2]!;
       this.pushStepsLeft -= 1;
     }
   }
@@ -389,7 +506,7 @@ export class RobotSimulation {
   /** Step exactly once, for deterministic tests and benchmarks. */
   step(): void {
     this.controller?.(this);
-    this.writePushForce();
+    this.writeExternalForces();
     this.mujoco.mj_step(this.model, this.data);
     if (!this.isStable()) this.recover();
     else this.takeSnapshot();
