@@ -11,12 +11,23 @@ interface Props {
   retarget: RetargetStatus | null;
 }
 
+const MODE_LABEL: Record<string, string> = {
+  local: 'on device',
+  degraded: 'on device, slow',
+  fallback: 'server physics',
+};
+
 /** Live per-stage numbers, visible to everyone, not behind a dev flag. */
 export function Telemetry({ stream, source, sim, retarget }: Props) {
   const pose = usePoseStats(stream);
 
   return (
     <dl className="telemetry">
+      <Row
+        label="mode"
+        value={sim ? (MODE_LABEL[sim.performance.mode] ?? sim.performance.mode) : 'on device'}
+        tone={sim && sim.performance.mode !== 'local' ? 'warn' : undefined}
+      />
       <Row label="source" value={source === 'camera' ? 'camera' : 'clip'} />
       <Row label="pose" value={`${pose.fps.toFixed(0)} fps`} />
       <Row label="inference" value={`${pose.inferenceMs.toFixed(1)} ms`} />
@@ -63,6 +74,11 @@ export function Telemetry({ stream, source, sim, retarget }: Props) {
         label="faults"
         value={sim ? String(sim.stabilityFaults) : '—'}
         tone={sim && sim.stabilityFaults > 0 ? 'warn' : undefined}
+      />
+      <Row
+        label="dropped"
+        value={sim ? String(sim.performance.droppedFrames) : '—'}
+        tone={sim && sim.performance.droppedFrames > 30 ? 'warn' : undefined}
       />
     </dl>
   );

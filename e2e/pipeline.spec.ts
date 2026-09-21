@@ -127,7 +127,9 @@ test.describe('simulated robot', () => {
 
     // Sample the rendered image: the robot starts upright and collapses, so
     // the drawn silhouette moves down the frame.
-    expect((await telemetry(page)).drive).toBe('dynamic');
+    // Physics stepping at all means the robot is being driven by torques
+    // rather than having its joints written directly.
+    expect(Number.parseFloat((await telemetry(page)).physics)).toBeGreaterThan(100);
 
     const stage = page.locator('.stage');
     // The PD controller tracks joint angles well and cannot balance: H1's

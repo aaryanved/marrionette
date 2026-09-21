@@ -7,6 +7,7 @@ import {
 import { ROBOT } from '@marionette/retarget';
 import { BalancePolicy } from './control/balancePolicy.js';
 import { DisturbanceLog, type DisturbanceStats, type PushRequest } from './control/disturbance.js';
+import { PerformanceMonitor, type PerformanceState } from './performance.js';
 import { RobotSimulation, type DriveMode } from './physics/simulation.js';
 import { DARK_THEME, LIGHT_THEME, RobotScene } from './render/robotScene.js';
 import { RetargetClient } from './retarget/client.js';
@@ -41,6 +42,7 @@ export interface RuntimeStats {
   /** Milliseconds per policy inference. */
   policyMs: number;
   disturbance: DisturbanceStats;
+  performance: PerformanceState;
 }
 
 export type StatsListener = (stats: RuntimeStats) => void;
@@ -59,6 +61,7 @@ export class SimulationRuntime {
   private readonly pd = new PDController();
   private readonly observation = new ObservationBuilder();
   private readonly disturbance = new DisturbanceLog();
+  private readonly performance = new PerformanceMonitor();
   private policy: BalancePolicy | null = null;
 
   /** Reference the controller tracks: arms from the person, legs neutral. */
@@ -91,6 +94,7 @@ export class SimulationRuntime {
     policy: 'pd-only',
     policyMs: 0,
     disturbance: { total: 0, recovered: 0, rate: null, last: null, pending: false },
+    performance: { mode: 'local', overBudgetShare: 0, droppedFrames: 0, reason: null },
   };
 
   async start(
@@ -183,6 +187,11 @@ export class SimulationRuntime {
     return true;
   }
 
+  /** The device performance monitor, for fault injection and benchmarks. */
+  get performanceMonitor(): PerformanceMonitor {
+    return this.performance;
+  }
+
   /** Turn the learned residual off, for the PD-only ablation. */
   setPolicyEnabled(enabled: boolean): void {
     this.policyEnabled = enabled;
@@ -244,6 +253,10 @@ export class SimulationRuntime {
     scene.render();
     const renderEnd = performance.now();
 
+    // Judge the device on the whole frame, not just our share of it: what
+    // matters to a visitor is whether the page holds 60 fps.
+    this.performance.record(Math.min(elapsed * 1000, 1000), now);
+
     this.accumulated.frames += 1;
     this.accumulated.steps += steps;
     this.accumulated.physicsMs += physicsEnd - physicsStart;
@@ -301,6 +314,7 @@ export class SimulationRuntime {
       policy: this.policy && this.policyEnabled ? 'residual' : 'pd-only',
       policyMs: this.policy?.averageMs ?? 0,
       disturbance: this.disturbance.stats,
+      performance: this.performance.state(),
     };
     for (const listener of this.listeners) listener(this.stats);
 
