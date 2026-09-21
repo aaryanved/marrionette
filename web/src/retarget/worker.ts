@@ -14,6 +14,7 @@ import {
   type ChainName,
   type Landmark,
 } from '@marionette/retarget';
+import { BalancePolicy } from '../control/balancePolicy.js';
 import { LiftingModel } from '../pose/lifting.js';
 import { shouldFallBackToAnalytical, shouldHoldPose } from './degradation.js';
 import {
@@ -37,6 +38,7 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 const JOINT_COUNT = ROBOT.joints.length;
 
 let lifting: LiftingModel | null = null;
+let policy: BalancePolicy | null = null;
 let source: PoseModelSource = 'lifting';
 let holdOnLowConfidence = true;
 let useIk = true;
@@ -57,21 +59,34 @@ function post(message: RetargetResponse, transfer: Transferable[] = []): void {
 }
 
 async function init(): Promise<void> {
+  // Both models are improvements, not prerequisites. Without lifting,
+  // MediaPipe's own world landmarks drive the robot, less steadily; without
+  // the policy, the PD controller tracks and the robot falls over sooner.
+  // Either way the pipeline runs and the telemetry panel says what is
+  // missing.
+  const detail: string[] = [];
+
   try {
     lifting = await LiftingModel.load();
-    post({ type: 'ready', lifting: true });
   } catch (error) {
-    // Lifting is an improvement, not a prerequisite: MediaPipe's own world
-    // landmarks can drive the robot, just less steadily. Say so rather than
-    // failing the whole pipeline.
     lifting = null;
     source = 'mediapipe-world';
-    post({
-      type: 'ready',
-      lifting: false,
-      detail: error instanceof Error ? error.message : 'lifting model unavailable',
-    });
+    detail.push(error instanceof Error ? error.message : 'lifting model unavailable');
   }
+
+  try {
+    policy = await BalancePolicy.load();
+  } catch (error) {
+    policy = null;
+    detail.push(error instanceof Error ? error.message : 'balance policy unavailable');
+  }
+
+  post({
+    type: 'ready',
+    lifting: lifting !== null,
+    policy: policy !== null,
+    detail: detail.length ? detail.join('; ') : undefined,
+  });
 }
 
 async function handleFrame(
@@ -157,8 +172,35 @@ async function handleFrame(
   );
 }
 
+let loading: Promise<void> | null = null;
+
 scope.onmessage = (event: MessageEvent<RetargetRequest>) => {
   const message = event.data;
+
+  if (message.type === 'load') {
+    loading ??= init();
+    return;
+  }
+
+  if (message.type === 'observe') {
+    if (!policy) return;
+    const started = performance.now();
+    policy
+      .infer(message.observation)
+      .then((residual) => {
+        if (!residual) return;
+        const payload = new Float32Array(residual);
+        post(
+          { type: 'residual', residual: payload, policyMs: performance.now() - started },
+          [payload.buffer],
+        );
+      })
+      .catch(() => {
+        // Keep the last residual: the controller carries on doing what it
+        // was doing rather than snapping to zero.
+      });
+    return;
+  }
 
   if (message.type === 'config') {
     source = message.source;
@@ -180,4 +222,3 @@ scope.onmessage = (event: MessageEvent<RetargetRequest>) => {
     });
 };
 
-void init();

@@ -117,7 +117,7 @@ test.describe('simulated robot', () => {
     expect(stats.faults).toBe('0');
   });
 
-  test('is driven through physics and falls without a balance policy', async ({ page }) => {
+  test('is driven through physics and can be stood back up', async ({ page }) => {
     await page.goto('/');
     await expect
       .poll(async () => Number.parseFloat((await telemetry(page)).physics ?? '0'), {
@@ -132,11 +132,11 @@ test.describe('simulated robot', () => {
     expect(Number.parseFloat((await telemetry(page)).physics)).toBeGreaterThan(100);
 
     const stage = page.locator('.stage');
-    // The PD controller tracks joint angles well and cannot balance: H1's
-    // centre of mass sits about 12 mm in front of its heels in a neutral
-    // stance, so it topples backwards in a second and a half. The residual
-    // policy is what fixes that.
-    await page.waitForTimeout(5_000);
+    // Left alone, the robot eventually goes down: the balance policy
+    // extends how long it stays up, it does not hold indefinitely. What
+    // this checks is that Reset stands it back up, which is the property
+    // the demo depends on.
+    await page.waitForTimeout(12_000);
     const heightAfterFall = await silhouetteTop(stage);
     await page.getByRole('button', { name: 'Reset' }).click();
     await page.waitForTimeout(120);

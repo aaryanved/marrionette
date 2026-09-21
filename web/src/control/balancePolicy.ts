@@ -1,16 +1,19 @@
 import { configureOnnxRuntime, ort } from '../onnxRuntime.js';
 import { OBSERVATION_SIZE } from '@marionette/control';
-import { ROBOT } from '@marionette/retarget';
 
 /**
- * The residual balance policy, running in the browser.
+ * The residual balance policy.
  *
- * ONNX Runtime's inference is asynchronous and the physics loop is not, so
- * the policy cannot be called from inside a step. Instead it runs once per
- * animation frame against the latest simulator state, and the controller
- * uses the most recent residual it produced. That costs up to one frame of
- * lag — about 16 ms against a 20 ms control period — which is small next to
- * the 0.31 s time constant of the robot falling over.
+ * Runs inside the retargeting worker, alongside the lifting model. That is
+ * partly architectural — inference is off the render thread — and mostly
+ * mundane: ONNX Runtime's WASM payload is 14 MB, and a second instance on
+ * the main thread doubled the cold-load transfer for the sake of two small
+ * matrix multiplies.
+ *
+ * Inference is asynchronous and the physics loop is not, so the controller
+ * uses the most recent residual rather than waiting for a fresh one. That
+ * costs a frame or so of lag against a robot whose falling time constant is
+ * 0.31 s.
  *
  * Normalization is inside the exported graph, so there is nothing to keep in
  * sync here beyond the observation layout itself, which
@@ -20,13 +23,7 @@ import { ROBOT } from '@marionette/retarget';
 const MODEL_URL = '/models/balance.onnx';
 
 export class BalancePolicy {
-  /** Latest residual, in [-1, 1] per joint. Zero until the first inference. */
-  readonly residual = new Float32Array(ROBOT.joints.length);
-
-  private inFlight = false;
   private disposed = false;
-  private inferences = 0;
-  private totalMs = 0;
 
   private constructor(
     private readonly session: ort.InferenceSession,
@@ -48,41 +45,13 @@ export class BalancePolicy {
     );
   }
 
-  get averageMs(): number {
-    return this.inferences ? this.totalMs / this.inferences : 0;
-  }
-
-  /**
-   * Run one inference against `observation`, if the previous one has
-   * finished. Dropping a request is the right behaviour: a queue of stale
-   * observations would make the lag worse, not better.
-   */
-  update(observation: Float32Array): void {
-    if (this.inFlight || this.disposed) return;
-    this.inFlight = true;
+  /** One inference. Returns null if the session has been disposed. */
+  async infer(observation: Float32Array): Promise<Float32Array | null> {
+    if (this.disposed) return null;
     this.input.set(observation);
-
-    const started = performance.now();
-    this.session
-      .run({ observation: this.tensor })
-      .then((outputs) => {
-        const values = outputs.residual?.data as Float32Array | undefined;
-        if (values && !this.disposed) this.residual.set(values);
-        this.totalMs += performance.now() - started;
-        this.inferences += 1;
-      })
-      .catch(() => {
-        // A failed inference leaves the last residual in place, which is the
-        // safe thing: the controller keeps doing what it was doing.
-      })
-      .finally(() => {
-        this.inFlight = false;
-      });
-  }
-
-  /** Forget the last residual, so a reset does not carry a stale correction. */
-  clear(): void {
-    this.residual.fill(0);
+    const outputs = await this.session.run({ observation: this.tensor });
+    const values = outputs.residual?.data as Float32Array | undefined;
+    return values ?? null;
   }
 
   async dispose(): Promise<void> {

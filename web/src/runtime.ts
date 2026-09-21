@@ -5,7 +5,6 @@ import {
   PDController,
 } from '@marionette/control';
 import { ROBOT } from '@marionette/retarget';
-import { BalancePolicy } from './control/balancePolicy.js';
 import { DisturbanceLog, type DisturbanceStats, type PushRequest } from './control/disturbance.js';
 import { PerformanceMonitor, type PerformanceState } from './performance.js';
 import { RobotSimulation, type DriveMode } from './physics/simulation.js';
@@ -62,12 +61,13 @@ export class SimulationRuntime {
   private readonly retarget = new RetargetClient(ROBOT.joints.length);
   private readonly pd = new PDController();
   private readonly observation = new ObservationBuilder();
+  /** Latest worker status, mirrored so the stats publisher can read it. */
+  private retargetStatus = { policyAvailable: false, policyMs: 0 };
   private readonly disturbance = new DisturbanceLog();
   private readonly performance = new PerformanceMonitor();
   /** Rolling window of camera-to-render latencies, in milliseconds. */
   private readonly latencies: number[] = [];
   private lastMeasuredFrame = 0;
-  private policy: BalancePolicy | null = null;
 
   /** Reference the controller tracks: arms from the person, legs neutral. */
   private readonly reference = new Float64Array(ROBOT.joints.length);
@@ -128,7 +128,7 @@ export class SimulationRuntime {
       // Then the policy's correction, or nothing if it is not running.
       applyResidual(
         this.reference,
-        this.policy && this.policyEnabled ? this.policy.residual : null,
+        this.policyEnabled ? this.retarget.residual : null,
         this.target,
       );
 
@@ -142,18 +142,13 @@ export class SimulationRuntime {
       sim.ctrl.set(torques);
     });
 
-    // The policy is an improvement, not a prerequisite. If it fails to load,
-    // the PD controller keeps tracking and the telemetry panel says so.
-    BalancePolicy.load()
-      .then((policy) => {
-        if (this.running) this.policy = policy;
-        else void policy.dispose();
-      })
-      .catch(() => {
-        this.policy = null;
-      });
-
     if (poseStream) this.retarget.attach(poseStream);
+    this.retarget.onStatus((status) => {
+      this.retargetStatus = {
+        policyAvailable: status.policyAvailable,
+        policyMs: status.policyMs,
+      };
+    });
 
     this.simulation = simulation;
     this.scene = scene;
@@ -164,6 +159,10 @@ export class SimulationRuntime {
     scene.syncBodies(simulation.xpos, simulation.xquat, simulation.bodies);
     scene.render();
     this.loop();
+
+    // The robot is on screen and stepping; now fetch the models that make it
+    // follow a person.
+    this.retarget.loadModels();
   }
 
   onStats(listener: StatsListener): () => void {
@@ -180,7 +179,7 @@ export class SimulationRuntime {
   reset(): void {
     this.simulation?.reset();
     this.pd.reset();
-    this.policy?.clear();
+    this.retarget.clearResidual();
     this.disturbance.cancel();
     this.previousCom.fill(0);
   }
@@ -201,7 +200,7 @@ export class SimulationRuntime {
   /** Turn the learned residual off, for the PD-only ablation. */
   setPolicyEnabled(enabled: boolean): void {
     this.policyEnabled = enabled;
-    if (!enabled) this.policy?.clear();
+    if (!enabled) this.retarget.clearResidual();
   }
 
   get disturbanceHistory() {
@@ -227,8 +226,6 @@ export class SimulationRuntime {
     if (this.rafHandle !== null) cancelAnimationFrame(this.rafHandle);
     this.rafHandle = null;
     this.retarget.dispose();
-    void this.policy?.dispose();
-    this.policy = null;
     this.scene?.dispose();
     this.simulation?.dispose();
     this.scene = null;
@@ -294,8 +291,7 @@ export class SimulationRuntime {
    * 0.31 s.
    */
   private updatePolicy(simulation: RobotSimulation, elapsed: number): void {
-    const policy = this.policy;
-    if (!policy || !this.policyEnabled || simulation.driveMode !== 'dynamic') return;
+    if (!this.policyEnabled || simulation.driveMode !== 'dynamic') return;
 
     const values = this.observation.build({
       pelvisRotation: simulation.pelvisRotation,
@@ -307,12 +303,12 @@ export class SimulationRuntime {
       footPositions: simulation.footPositions,
       reference: this.reference,
       nextReference: this.reference,
-      previousAction: policy.residual,
+      previousAction: this.retarget.residual,
       qposAdr: simulation.qposAdr,
       dofAdr: simulation.dofAdr,
     });
 
-    policy.update(values);
+    this.retarget.observe(values);
     this.previousCom.set(simulation.centreOfMass);
   }
 
@@ -333,8 +329,8 @@ export class SimulationRuntime {
       stabilityFaults: simulation.faultCounts.instability,
       simTime: simulation.time,
       drive: simulation.driveMode,
-      policy: this.policy && this.policyEnabled ? 'residual' : 'pd-only',
-      policyMs: this.policy?.averageMs ?? 0,
+      policy: this.retargetStatus.policyAvailable && this.policyEnabled ? 'residual' : 'pd-only',
+      policyMs: this.retargetStatus.policyMs,
       disturbance: this.disturbance.stats,
       performance: this.performance.state(),
       latency: this.latencyStats(),

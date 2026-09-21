@@ -33,12 +33,44 @@ export interface RetargetConfigMessage {
   useIk: boolean;
 }
 
-export type RetargetRequest = RetargetFrameMessage | RetargetConfigMessage;
+/**
+ * One observation for the balance policy.
+ *
+ * The policy runs in this worker rather than on the main thread for a
+ * mundane reason: ONNX Runtime's WASM payload is 14 MB, and a second
+ * instance on the main thread doubled the cold-load transfer. One runtime,
+ * one download, and the inference is off the render thread as a bonus.
+ */
+export interface RetargetObserveMessage {
+  type: 'observe';
+  observation: Float32Array;
+}
+
+/**
+ * Start downloading the worker's models.
+ *
+ * Sent once the robot is simulating, not at page load. The lifting model and
+ * the policy runtime are 19 MB between them, and on a slow connection
+ * downloading them alongside the physics engine delays the one thing a
+ * visitor is waiting to see. The robot appears first; it follows the person
+ * a moment later.
+ */
+export interface RetargetLoadMessage {
+  type: 'load';
+}
+
+export type RetargetRequest =
+  | RetargetLoadMessage
+  | RetargetFrameMessage
+  | RetargetConfigMessage
+  | RetargetObserveMessage;
 
 export interface RetargetReadyMessage {
   type: 'ready';
   /** False when the lifting model could not be loaded; see `detail`. */
   lifting: boolean;
+  /** False when the balance policy could not be loaded. */
+  policy: boolean;
   detail?: string;
 }
 
@@ -63,9 +95,18 @@ export interface RetargetErrorMessage {
   message: string;
 }
 
+export interface RetargetResidualMessage {
+  type: 'residual';
+  /** Policy output in [-1, 1] per joint. */
+  residual: Float32Array;
+  /** Milliseconds spent in the policy. */
+  policyMs: number;
+}
+
 export type RetargetResponse =
   | RetargetReadyMessage
   | RetargetResultMessage
+  | RetargetResidualMessage
   | RetargetErrorMessage;
 
 export function packLandmarks(

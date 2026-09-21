@@ -1,0 +1,78 @@
+{
+  "benchmark": "disturbance-recovery",
+  "trials_per_cell": 3,
+  "residual": {
+    "recovery_by_magnitude": {
+      "0N": 0.792,
+      "50N": 0.5,
+      "100N": 0.542,
+      "150N": 0.208,
+      "200N": 0.167,
+      "300N": 0.042,
+      "400N": 0.0,
+      "500N": 0.0
+    },
+    "recovery_by_direction": {
+      "0deg": 0.208,
+      "45deg": 0.292,
+      "90deg": 0.375,
+      "135deg": 0.25,
+      "180deg": 0.292,
+      "225deg": 0.208,
+      "270deg": 0.458,
+      "315deg": 0.167
+    },
+    "mean_recovery": 0.281,
+    "trials": 192
+  },
+  "pd_only": {
+    "recovery_by_magnitude": {
+      "0N": 0.25,
+      "50N": 0.167,
+      "100N": 0.125,
+      "150N": 0.125,
+      "200N": 0.042,
+      "300N": 0.0,
+      "400N": 0.0,
+      "500N": 0.0
+    },
+    "recovery_by_direction": {
+      "0deg": 0.083,
+      "45deg": 0.042,
+      "90deg": 0.167,
+      "135deg": 0.0,
+      "180deg": 0.042,
+      "225deg": 0.125,
+      "270deg": 0.125,
+      "315deg": 0.125
+    },
+    "mean_recovery": 0.089,
+    "trials": 192
+  },
+  "out_of_distribution": {
+    "recovery_by_magnitude": {
+      "600N": 0.0,
+      "750N": 0.0,
+      "900N": 0.0
+    },
+    "recovery_by_direction": {
+      "0deg": 0.0,
+      "45deg": 0.0,
+      "90deg": 0.0,
+      "135deg": 0.0,
+      "180deg": 0.0,
+      "225deg": 0.0,
+      "270deg": 0.0,
+      "315deg": 0.0
+    },
+    "mean_recovery": 0.0,
+    "trials": 72,
+    "training_max_n": 260.0
+  },
+  "throttled_physics": {
+    "500Hz": 0.181,
+    "250Hz": 0.0,
+    "125Hz": 0.0
+  },
+  "elapsed_s": 12.7
+}

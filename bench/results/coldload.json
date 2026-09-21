@@ -1,0 +1,23 @@
+{
+  "benchmark": "cold-load",
+  "url": "http://127.0.0.1:4173",
+  "definition": "navigation start until the telemetry panel reports physics stepping",
+  "networks": [
+    {
+      "network": "broadband",
+      "downloadMbps": 50,
+      "runs": 2,
+      "medianMs": 2847,
+      "worstMs": 2847,
+      "transferredBytes": 25575928
+    },
+    {
+      "network": "slow broadband",
+      "downloadMbps": 10,
+      "runs": 2,
+      "medianMs": 10396,
+      "worstMs": 10396,
+      "transferredBytes": 25575928
+    }
+  ]
+}

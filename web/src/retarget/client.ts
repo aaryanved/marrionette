@@ -20,6 +20,9 @@ export interface RetargetStatus {
   /** Whether the lifting model loaded, or MediaPipe world landmarks are in use. */
   source: PoseModelSource;
   liftingAvailable: boolean;
+  policyAvailable: boolean;
+  /** Milliseconds per policy inference. */
+  policyMs: number;
   liftMs: number;
   solveMs: number;
   /** Frames where the last good pose was held because tracking was lost. */
@@ -50,6 +53,8 @@ export class RetargetClient {
   private status: RetargetStatus = {
     source: 'lifting',
     liftingAvailable: false,
+    policyAvailable: false,
+    policyMs: 0,
     liftMs: 0,
     solveMs: 0,
     heldFrames: 0,
@@ -58,8 +63,14 @@ export class RetargetClient {
     error: null,
   };
 
+  /** Latest policy residual, in [-1, 1] per joint. Zero until it loads. */
+  readonly residual: Float32Array;
+
+  private policyInFlight = false;
+
   constructor(jointCount: number) {
     this.angles = new Float32Array(jointCount);
+    this.residual = new Float32Array(jointCount);
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (event: MessageEvent<RetargetResponse>) => this.receive(event.data);
     this.worker.onerror = (event) => {
@@ -90,6 +101,17 @@ export class RetargetClient {
     this.listeners.add(listener);
     listener(this.status);
     return () => this.listeners.delete(listener);
+  }
+
+  /**
+   * Start downloading the worker's models.
+   *
+   * Called once the robot is on screen, so the 19 MB of lifting model and
+   * inference runtime do not compete with the physics engine for a
+   * visitor's bandwidth while they are waiting for something to appear.
+   */
+  loadModels(): void {
+    this.worker.postMessage({ type: 'load' });
   }
 
   /** Feed the worker from a pose stream. */
@@ -123,6 +145,23 @@ export class RetargetClient {
     });
   }
 
+  /**
+   * Ask the policy for a residual, if the last request has finished.
+   * Dropping a request is right: a queue of stale observations would make
+   * the lag worse, not better.
+   */
+  observe(observation: Float32Array): void {
+    if (this.policyInFlight || !this.status.policyAvailable) return;
+    this.policyInFlight = true;
+    const payload = new Float32Array(observation);
+    this.worker.postMessage({ type: 'observe', observation: payload }, [payload.buffer]);
+  }
+
+  /** Forget the last residual, after a reset. */
+  clearResidual(): void {
+    this.residual.fill(0);
+  }
+
   /** Reconfigure the worker. Used by the benchmark ablations. */
   configure(options: { source?: PoseModelSource; useIk?: boolean }): void {
     this.worker.postMessage({
@@ -145,10 +184,18 @@ export class RetargetClient {
       this.status = {
         ...this.status,
         liftingAvailable: message.lifting,
+        policyAvailable: message.policy,
         source: message.lifting ? 'lifting' : 'mediapipe-world',
         error: message.detail ?? null,
       };
       this.publish();
+      return;
+    }
+
+    if (message.type === 'residual') {
+      this.residual.set(message.residual);
+      this.status = { ...this.status, policyMs: message.policyMs };
+      this.policyInFlight = false;
       return;
     }
 
