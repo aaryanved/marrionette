@@ -30,7 +30,21 @@ const require = createRequire(import.meta.url);
  * @type {Array<{ name: string, entry: string, subdir?: string, target: string, only?: string[] }>}
  */
 const RUNTIMES = [
-  { name: 'MediaPipe vision', entry: '@mediapipe/tasks-vision', subdir: 'wasm', target: 'mediapipe' },
+  {
+    // The SIMD build and its no-SIMD fallback. The `module` variant is for
+    // MediaPipe's graph API, which this project does not use, and dropping
+    // it takes the deployed bundle down by a third.
+    name: 'MediaPipe vision',
+    entry: '@mediapipe/tasks-vision',
+    subdir: 'wasm',
+    target: 'mediapipe',
+    only: [
+      'vision_wasm_internal.js',
+      'vision_wasm_internal.wasm',
+      'vision_wasm_nosimd_internal.js',
+      'vision_wasm_nosimd_internal.wasm',
+    ],
+  },
   {
     name: 'MuJoCo',
     entry: '@mujoco/mujoco',
