@@ -29,24 +29,23 @@ from training.policies.ppo import ActorCritic, RunningNormalizer
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 
-# A checkpoint may only replace the shipped policy if it clears this on the
-# in-distribution sweep. Recovery is averaged over every magnitude in
-# MAGNITUDES_N, including ones no 51 kg robot survives, so this is a whole
-# curve rather than a single easy number.
+# The gate is relative, not absolute.
 #
-# These are set from the shipped policy's measurements, with headroom, so
-# they guard against regression. They are *not* the numbers this project
-# first aimed at: the original targets were 60% mean and 90% at 100 N, and
-# the trained policy reached 28.1% and 54.2%. Those targets were written
-# before anything had been measured and turned out to be guesses about a
-# problem nobody here had solved yet. They are recorded in
-# bench/RESULTS.md as missed rather than quietly revised, and lowering
-# these constants further should require the same explanation.
-MIN_MEAN_RECOVERY = 0.24
-# And it must stay well ahead of the PD controller at the low end, which
-# recovers 12.5% at 100 N. A policy that cannot beat doing nothing is not
-# worth shipping.
-MIN_RECOVERY_AT_100N = 0.45
+# An absolute bar was the wrong instrument. The first one — 60% mean
+# recovery — was a guess written before anything had been measured. The
+# second was set from a policy's own numbers, which makes it a bar the
+# policy has already cleared by construction. Both missed the only question
+# worth asking: is the robot better with this policy than without it?
+#
+# So a checkpoint has to beat the classical baseline, measured on the same
+# sweep, by a margin big enough not to be noise. With 24 trials a cell,
+# three points is inside the noise; five is the smallest honest threshold.
+#
+# For the record, on the shipped control stack: the classical baseline alone
+# reaches 82.3% mean recovery, and the best policy trained here reached
+# 84.9% — inside the margin, and it costs long-horizon standing besides
+# (8 s against 25). It ships switched off. See bench/RESULTS.md.
+MIN_IMPROVEMENT_OVER_BASELINE = 0.05
 
 MAGNITUDES_N = (0.0, 50.0, 100.0, 150.0, 200.0, 300.0, 400.0, 500.0)
 DIRECTIONS = 8
@@ -122,7 +121,7 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=4242)
     parser.add_argument("--json", type=pathlib.Path, default=None)
     parser.add_argument("--enforce", action="store_true",
-                        help="exit non-zero if the run misses the committed bar")
+                        help="exit non-zero unless the policy beats the classical baseline")
     parser.add_argument("--magnitudes", type=float, nargs="*", default=None,
                         help="override the sweep, for out-of-distribution tests")
     args = parser.parse_args()
@@ -168,7 +167,23 @@ def main() -> int:
 
     rates = [cell["recovery_rate"] for cell in by_magnitude.values()]
     mean_recovery = float(np.mean(rates))
-    at_100 = by_magnitude.get("100N", {}).get("recovery_rate")
+
+    # The comparison the gate is about: the same sweep with the policy
+    # switched off, so the number is "what did this add" rather than "what
+    # did the whole control stack manage".
+    baseline_recovery = None
+    if args.enforce and not args.baseline:
+        print("\nmeasuring the classical baseline on the same sweep...", flush=True)
+        baseline_policy = Policy(None, env.observation_size, env.action_size)
+        baseline_rates = []
+        for magnitude in magnitudes:
+            outcomes = []
+            for d in range(DIRECTIONS):
+                angle = 2 * np.pi * d / DIRECTIONS
+                for _ in range(args.trials):
+                    outcomes.append(run_trial(env, baseline_policy, magnitude, angle)["recovered"])
+            baseline_rates.append(float(np.mean(outcomes)))
+        baseline_recovery = float(np.mean(baseline_rates))
 
     report = {
         "policy": "pd-baseline" if args.baseline else str(checkpoint),
@@ -181,10 +196,10 @@ def main() -> int:
             label: round(float(np.mean(values)), 3) for label, values in by_direction.items()
         },
         "mean_recovery": round(mean_recovery, 3),
-        "bar": {
-            "mean_recovery": MIN_MEAN_RECOVERY,
-            "recovery_at_100N": MIN_RECOVERY_AT_100N,
-        },
+        "baseline_mean_recovery": (
+            None if baseline_recovery is None else round(baseline_recovery, 3)
+        ),
+        "bar": {"improvement_over_baseline": MIN_IMPROVEMENT_OVER_BASELINE},
         "elapsed_s": round(time.time() - started, 1),
     }
 
@@ -193,19 +208,19 @@ def main() -> int:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(report, indent=2) + "\n")
 
-    if args.enforce:
-        passed = mean_recovery >= MIN_MEAN_RECOVERY and (
-            at_100 is None or at_100 >= MIN_RECOVERY_AT_100N
+    if args.enforce and baseline_recovery is not None:
+        improvement = mean_recovery - baseline_recovery
+        print(
+            f"\npolicy {mean_recovery:.1%}  baseline {baseline_recovery:.1%}  "
+            f"improvement {improvement:+.1%}  (bar {MIN_IMPROVEMENT_OVER_BASELINE:+.0%})"
         )
-        if not passed:
+        if improvement < MIN_IMPROVEMENT_OVER_BASELINE:
             print(
-                f"\nFAIL: mean recovery {mean_recovery:.1%} "
-                f"(bar {MIN_MEAN_RECOVERY:.0%}), "
-                f"100 N {at_100 if at_100 is None else format(at_100, '.1%')} "
-                f"(bar {MIN_RECOVERY_AT_100N:.0%})"
+                "FAIL: this policy does not beat the controller it sits on top of "
+                "by enough to be worth shipping switched on."
             )
             return 1
-        print(f"\nPASS: mean recovery {mean_recovery:.1%}")
+        print("PASS")
 
     return 0
 

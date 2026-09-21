@@ -80,13 +80,13 @@ it.
   feedback. The rig holds the pelvis upright; it contributes no horizontal
   force at all while the robot is standing still, and it is capped so a
   500 N shove still puts the robot on the floor. Switchable off.
-- **The learned balance policy ships switched off, because it does not beat
-  the classical controller.** It was worth 3.2× against a PD-only baseline
-  that fell in three seconds. Against the baseline that now stands for 35,
-  it is a regression. Six training runs; the honest write-up is
-  [experiment 8](bench/RESULTS.md). The switch is still there — flipping it
-  is an instructive way to watch a policy trained against the wrong baseline
-  make a working controller worse.
+- **The learned balance policy ships switched off.** On 384 trials a side it
+  recovers 87.5% of pushes against the classical controller's 83.1% — a real
+  +4.4 points, under the +5 it has to clear — and it costs long-horizon
+  standing, 8 s against 25. It was worth 3.2× against the old PD-only
+  baseline that fell in three seconds, which is mostly a measurement of how
+  bad that baseline was. Six training runs; the honest write-up is
+  [experiment 8](bench/RESULTS.md).
 - **Halving the physics rate eliminates the policy's recovery entirely** —
   18% at 500 Hz, 0% at 250 Hz. It learned against contact dynamics resolved
   at 2 ms.

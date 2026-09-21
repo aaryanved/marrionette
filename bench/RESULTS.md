@@ -224,15 +224,35 @@ at all.
 
 ## 8. What the learned policy did not do
 
+```sh
+python -m training.eval.validate_policy \
+    --checkpoint training/runs/<id>/best.pt --trials 6 --enforce
+```
+
 Six PPO runs went into the residual balance policy. The honest summary:
-**none of them beat the classical controller on the measurement that
-matters, so the policy ships switched off.**
+**it adds a real but small improvement on short pushes, costs long-horizon
+standing, and does not clear the bar, so it ships switched off.**
+
+The decisive measurement, 384 trials per arm on the shipped control stack:
+
+| | Mean push recovery | Stands for |
+|---|---|---|
+| Classical baseline | **83.1%** | 25–35 s |
+| + learned residual | **87.5%** | 8 s |
+
++4.4 points, against a bar of +5. The gate refuses it, which is what a gate
+is for. It is also the third bar this project has had, and the first
+sensible one: the original was 60% mean recovery, written before anything
+was measured; the second was set from the policy's own numbers, which makes
+it a bar the policy clears by construction. Both missed the only question
+worth asking — is the robot better with this than without it?
 
 The story in order:
 
 1. Against a PD-only baseline that fell in 3.2 s, the policy was worth a
-   real improvement — 28.1% mean recovery against 8.9%, 79% undisturbed
-   against 25%. That is experiment 5 and it stands.
+   great deal — 28.1% mean recovery against 8.9%, 79% undisturbed against
+   25%. That is experiment 5 and it stands. It is also a measurement of how
+   bad the baseline was.
 2. Then the classical centre-of-mass term went into the baseline, and the
    baseline started standing for 35 s. Measured against *that*, the same
    policy is a regression: 27 s against 35, because it was trained to
