@@ -159,6 +159,11 @@ class EnvConfig:
     # runs grew their mean squared action from 0.007 to 0.37 while getting
     # steadily worse at staying upright.
     w_action: float = 0.5
+    # What the policy is actually for, now that a classical controller holds
+    # the robot up: needing less help. Rewarding survival alone asks it to
+    # improve on something the baseline already does, which leaves it
+    # nothing to optimise but noise.
+    w_assist: float = 1.2
     w_torque: float = 0.002
     # Termination.
     min_pelvis_height: float = 0.5
@@ -297,6 +302,8 @@ class H1BalanceEnv:
         self._smoothed_constraint = np.zeros(self.action_size)
         self._previous_com = np.zeros(3)
         self._balance_com = np.zeros(3)
+        self._assist_force = 0.0
+        self._assist_torque = 0.0
         self._window_offset: int | None = None
         self._push_steps_left = 0
         self._pending_push: float | None = None
@@ -464,6 +471,8 @@ class H1BalanceEnv:
         velocity = self._com_velocity_world()
         self._balance_com = self.data.subtree_com[0].copy()
 
+        self._assist_torque = float(np.linalg.norm(torque))
+
         force = np.zeros(3)
         excursion = float(np.linalg.norm(offset))
         if excursion > RIG_DEADBAND:
@@ -477,6 +486,7 @@ class H1BalanceEnv:
             if magnitude > limit:
                 force[:2] *= limit / magnitude
 
+        self._assist_force = float(np.linalg.norm(force[:2]))
         self.data.xfrc_applied[self.pelvis_id, :3] += force
         self.data.xfrc_applied[self.pelvis_id, 3:6] += torque
 
@@ -608,6 +618,14 @@ class H1BalanceEnv:
 
         residual = float(np.mean(np.square(action)))
 
+        # How hard the rig is working, normalised by its own caps. Zero when
+        # the robot is coping on its own, one when the rig is saturated.
+        assist = min(
+            1.0,
+            self._assist_force / (RIG_CATCH_LIMIT_BW * float(self.model.body_mass.sum()) * 9.81)
+            + self._assist_torque / RIG_UPRIGHT_LIMIT,
+        )
+
         reward = (
             cfg.w_track_upper * track_upper
             + cfg.w_track_lower * track_lower
@@ -616,6 +634,7 @@ class H1BalanceEnv:
             + cfg.w_survive
             - cfg.w_action * residual
             - cfg.w_torque * torque_cost
+            - cfg.w_assist * assist
         )
 
         return float(reward), {
@@ -625,4 +644,5 @@ class H1BalanceEnv:
             "com_margin": float(com_margin),
             "com_offset": offset,
             "residual": residual,
+            "assist": assist,
         }

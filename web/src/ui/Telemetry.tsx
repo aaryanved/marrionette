@@ -91,7 +91,14 @@ export function Telemetry({ stream, source, sim, retarget }: Props) {
         <Row label="pose" value={`${pose.inferenceMs.toFixed(1)} ms`} />
         <Row label="lift" value={retarget ? `${retarget.liftMs.toFixed(1)} ms` : '—'} />
         <Row label="retarget" value={retarget ? `${retarget.solveMs.toFixed(2)} ms` : '—'} />
-        <Row label="policy" value={retarget?.policyMs ? `${retarget.policyMs.toFixed(2)} ms` : '—'} />
+        <Row
+          label="policy"
+          value={
+            sim?.policy === 'residual'
+              ? `${(retarget?.policyMs ?? 0).toFixed(2)} ms`
+              : 'not running'
+          }
+        />
         <Row label="step" value={sim ? `${sim.physicsMs.toFixed(2)} ms` : '—'} />
       </Section>
     </div>

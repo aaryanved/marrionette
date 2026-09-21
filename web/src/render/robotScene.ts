@@ -53,6 +53,8 @@ export class RobotScene {
   private readonly floor: THREE.Mesh;
   private readonly grid: THREE.GridHelper;
   private readonly resizeObserver: ResizeObserver;
+  private readonly tether: THREE.Line;
+  private readonly tetherMaterial: THREE.LineBasicMaterial;
 
   private disposed = false;
 
@@ -69,9 +71,11 @@ export class RobotScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
-    this.camera.position.set(2.15, 1.25, 2.85);
-    this.camera.lookAt(0, 0.88, 0);
+    this.camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
+    this.camera.position.set(2.35, 1.3, 3.0);
+    // Aimed a little left of the robot so it sits right of centre, clear of
+    // the instrument panel rather than behind it.
+    this.camera.lookAt(-0.55, 0.9, 0);
 
     // MuJoCo Z-up to three.js Y-up.
     this.root.rotation.x = -Math.PI / 2;
@@ -79,8 +83,15 @@ export class RobotScene {
 
     this.robotMaterial = new THREE.MeshStandardMaterial({
       color: new THREE.Color(theme.robot),
-      roughness: 0.55,
-      metalness: 0.35,
+      roughness: 0.42,
+      metalness: 0.55,
+      envMapIntensity: 0.8,
+    });
+
+    this.tetherMaterial = new THREE.LineBasicMaterial({
+      color: new THREE.Color(theme.accent),
+      transparent: true,
+      opacity: 0,
     });
 
     this.floor = new THREE.Mesh(
@@ -96,7 +107,23 @@ export class RobotScene {
     const gridMaterial = this.grid.material as THREE.Material;
     gridMaterial.transparent = true;
     gridMaterial.opacity = 0.55;
+    // Fade the grid out with distance rather than letting it run to a hard
+    // horizon, which reads as a texture rather than a floor.
+    gridMaterial.onBeforeCompile = (shader) => {
+      shader.vertexShader = `varying vec3 vWorld;\n${shader.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;',
+      );
+      shader.fragmentShader = `varying vec3 vWorld;\n${shader.fragmentShader}`.replace(
+        '#include <premultiplied_alpha_fragment>',
+        'gl_FragColor.a *= 1.0 - smoothstep(4.0, 15.0, length(vWorld.xz));\n' +
+          '#include <premultiplied_alpha_fragment>',
+      );
+    };
     this.scene.add(this.grid);
+
+    this.tether = this.buildTether();
+    this.scene.add(this.tether);
 
     this.addLights();
     this.applyTheme(theme);
@@ -104,6 +131,42 @@ export class RobotScene {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
+  }
+
+  /**
+   * The support rig, drawn.
+   *
+   * A thin line rising from the pelvis. It is nearly invisible while the rig
+   * is idle and brightens as the rig takes load, so the one thing on this
+   * page that could be mistaken for the robot being better than it is has a
+   * visible presence rather than only a number in a panel.
+   */
+  private buildTether(): THREE.Line {
+    const geometry = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 1.6, 0),
+    ]);
+    const line = new THREE.Line(geometry, this.tetherMaterial);
+    line.visible = false;
+    line.frustumCulled = false;
+    return line;
+  }
+
+  /**
+   * Show how hard the rig is working.
+   *
+   * @param load 0 when the robot is coping alone, 1 at the rig's limit
+   */
+  setSupportLoad(load: number, pelvis: readonly number[] | null): void {
+    if (!pelvis || load <= 0.001) {
+      this.tether.visible = false;
+      return;
+    }
+    this.tether.visible = true;
+    // MuJoCo is z-up and the scene root is rotated, but the tether lives in
+    // world space, so the axes are swapped here rather than reparented.
+    this.tether.position.set(pelvis[0] ?? 0, pelvis[2] ?? 0, -(pelvis[1] ?? 0));
+    this.tetherMaterial.opacity = 0.1 + 0.7 * Math.min(1, load);
   }
 
   /** Load the robot meshes and build one group per simulated body. */
@@ -174,6 +237,7 @@ export class RobotScene {
     this.scene.background = new THREE.Color(theme.background);
     this.scene.fog = new THREE.Fog(theme.background, 8, 26);
     this.robotMaterial.color.set(theme.robot);
+    this.tetherMaterial.color.set(theme.accent);
     (this.floor.material as THREE.MeshStandardMaterial).color.set(theme.floor);
     const gridMaterial = this.grid.material as THREE.Material & { color?: THREE.Color };
     gridMaterial.color?.set(theme.grid);
@@ -188,6 +252,7 @@ export class RobotScene {
       if (mesh.isMesh) mesh.geometry.dispose();
     });
     this.robotMaterial.dispose();
+    this.tetherMaterial.dispose();
   }
 
   private addLights(): void {

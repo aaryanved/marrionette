@@ -165,7 +165,7 @@ def main() -> int:
             episode_returns += rewards
             episode_lengths += 1
             for i, (done, info) in enumerate(zip(dones, infos)):
-                for key in ("track_upper", "upright", "com_offset", "residual"):
+                for key in ("track_upper", "upright", "com_offset", "residual", "assist"):
                     info_terms.setdefault(key, []).append(info[key])
                 if done:
                     recent_returns.append(episode_returns[i])
@@ -211,7 +211,7 @@ def main() -> int:
             f"it {iteration:4d}  steps {total_steps / 1e6:5.2f}M  "
             f"return {mean_return:7.1f}  len {mean_length:5.1f}  "
             f"survive {survival:5.1%}  upright {record.get('upright', 0):.3f}  "
-            f"com {record.get('com_offset', 0):.3f}  kl {record.get('approx_kl', 0):.4f}  "
+            f"com {record.get('com_offset', 0):.3f}  assist {record.get('assist', 0):.3f}  "
             f"{total_steps / max(elapsed, 1e-6):6.0f} steps/s",
             flush=True,
         )

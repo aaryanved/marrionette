@@ -280,6 +280,13 @@ export class RobotSimulation {
     return total;
   }
 
+  /** Pelvis position in world coordinates. */
+  get pelvisPosition(): readonly number[] {
+    const base = this.pelvisBodyId * 3;
+    const xpos = this.xpos;
+    return [xpos[base] ?? 0, xpos[base + 1] ?? 0, xpos[base + 2] ?? 0];
+  }
+
   /** Pelvis angular velocity, world coordinates. */
   get pelvisAngularVelocity(): readonly [number, number, number] {
     const qvel = this.qvel;

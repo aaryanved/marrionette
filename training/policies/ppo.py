@@ -43,7 +43,7 @@ class PPOConfig:
     # old one. Without it, clip fractions ran at 0.8 -- four fifths of every
     # batch pinned to the clip boundary, which is PPO taking steps far
     # larger than it is meant to and the reason the first runs diverged.
-    target_kl: float = 0.02
+    target_kl: float = 0.015
     # exp(-3.5) ~ 0.03, so under a hundredth of a radian of initial noise on
     # a leg joint. The baseline this sits on top of already stands; a policy
     # that starts by shaking it is a policy that starts below zero and has to

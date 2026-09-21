@@ -376,6 +376,15 @@ export class SimulationRuntime {
     const physicsEnd = performance.now();
 
     scene.syncBodies(simulation.xpos, simulation.xquat, simulation.bodies);
+
+    // Show the rig's effort on the robot itself, not only in the panel.
+    // Full brightness at the catch force's cap.
+    const capN = 0.25 * simulation.massKg * 9.81;
+    scene.setSupportLoad(
+      this.supportEnabled ? this.supportEffort.forceN / capN : 0,
+      simulation.pelvisPosition,
+    );
+
     scene.render();
     const renderEnd = performance.now();
 
