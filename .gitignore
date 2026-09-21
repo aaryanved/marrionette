@@ -18,3 +18,4 @@ test-results/
 playwright-report/
 pose/data/
 training/motions/generated/
+.vercel

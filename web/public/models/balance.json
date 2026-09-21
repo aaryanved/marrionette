@@ -1,0 +1,22 @@
+{
+  "checkpoint": "training/runs/20260920-202110/best.pt",
+  "observation_size": 110,
+  "action_size": 19,
+  "bytes": 398803,
+  "record": {
+    "iteration": 3346,
+    "steps": 6852608,
+    "return": 412.45,
+    "episode_length": 144.0,
+    "survival_rate": 0.175,
+    "track_upper": 0.697,
+    "upright": 0.9488,
+    "com_offset": 0.0534,
+    "residual": 0.2634,
+    "policy_loss": -0.0036,
+    "value_loss": 948.96244,
+    "entropy": -20.48413,
+    "clip_fraction": 0.27018,
+    "approx_kl": 0.03314
+  }
+}

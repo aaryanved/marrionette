@@ -1,0 +1,16 @@
+# Only the web app is deployed. Everything that builds it stays; everything
+# that produced its inputs offline does not need to be uploaded.
+.git
+.venv
+node_modules
+training
+pose/data
+physics/h1/assets
+physics/generated
+bench/results
+api
+docs
+e2e
+test-results
+playwright-report
+*.mjb.bak

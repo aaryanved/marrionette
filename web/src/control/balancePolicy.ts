@@ -1,4 +1,4 @@
-import * as ort from 'onnxruntime-web/wasm';
+import { configureOnnxRuntime, ort } from '../onnxRuntime.js';
 import { OBSERVATION_SIZE } from '@marionette/control';
 import { ROBOT } from '@marionette/retarget';
 
@@ -35,6 +35,7 @@ export class BalancePolicy {
   ) {}
 
   static async load(): Promise<BalancePolicy> {
+    configureOnnxRuntime();
     const session = await ort.InferenceSession.create(MODEL_URL, {
       executionProviders: ['wasm'],
       graphOptimizationLevel: 'all',

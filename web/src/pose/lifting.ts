@@ -1,13 +1,4 @@
-// The `/wasm` entry drops the WebGL and WebGPU backends, and the
-// `onnxruntime-web-use-extern-wasm` resolve condition in vite.config.ts picks
-// the build that loads its .wasm as a separate file instead of embedding it
-// as base64. Together they take this dependency from 28 MB to 14 MB.
-import * as ort from 'onnxruntime-web/wasm';
-// The runtime's own loader is handed explicit asset URLs, so the bundler
-// emits both files and they are served from this origin in dev and in
-// production alike.
-import ortWasmUrl from '../vendor/onnx/ort-wasm-simd-threaded.wasm?url';
-import ortLoaderUrl from '../vendor/onnx/ort-wasm-simd-threaded.mjs?url';
+import { configureOnnxRuntime, ort } from '../onnxRuntime.js';
 import { LANDMARK, type Landmark } from '@marionette/retarget';
 
 /**
@@ -121,11 +112,7 @@ export class LiftingModel {
   ) {}
 
   static async load(): Promise<LiftingModel> {
-    // Single-threaded: the threaded build needs cross-origin isolation
-    // headers we deliberately do not set.
-    ort.env.wasm.wasmPaths = { wasm: ortWasmUrl, mjs: ortLoaderUrl };
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.proxy = false;
+    configureOnnxRuntime();
 
     const session = await ort.InferenceSession.create(MODEL_URL, {
       executionProviders: ['wasm'],
