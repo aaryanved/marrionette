@@ -18,6 +18,31 @@ const MODEL_PATH = '/h1.mjb';
 const VELOCITY_LIMIT = 500;
 
 /**
+ * Is this state something the solver can have produced, or has it diverged?
+ *
+ * A diverging solver shows up as NaN or as velocities no physical humanoid
+ * could reach. Either way the state is garbage and must not be rendered, so
+ * the caller rolls back rather than drawing it or freezing.
+ *
+ * Exported as a pure function so the fault path can be tested without a
+ * simulation to break.
+ */
+export function isStableState(
+  qpos: ArrayLike<number>,
+  qvel: ArrayLike<number>,
+  velocityLimit = VELOCITY_LIMIT,
+): boolean {
+  for (let i = 0; i < qvel.length; i += 1) {
+    const value = qvel[i]!;
+    if (!Number.isFinite(value) || Math.abs(value) > velocityLimit) return false;
+  }
+  for (let i = 0; i < qpos.length; i += 1) {
+    if (!Number.isFinite(qpos[i]!)) return false;
+  }
+  return true;
+}
+
+/**
  * Free-root pose held in kinematic mode: standing at the origin, upright.
  * Taken from the model's home keyframe so the robot sits at the same height
  * the controller will later hold it at.
@@ -380,16 +405,7 @@ export class RobotSimulation {
    * could reach. Either way the state is garbage and must not be rendered.
    */
   private isStable(): boolean {
-    const qvel = this.qvel;
-    for (let i = 0; i < qvel.length; i += 1) {
-      const v = qvel[i]!;
-      if (!Number.isFinite(v) || Math.abs(v) > VELOCITY_LIMIT) return false;
-    }
-    const qpos = this.qpos;
-    for (let i = 0; i < qpos.length; i += 1) {
-      if (!Number.isFinite(qpos[i]!)) return false;
-    }
-    return true;
+    return isStableState(this.qpos, this.qvel);
   }
 
   private takeSnapshot(): void {

@@ -15,6 +15,7 @@ import {
   type Landmark,
 } from '@marionette/retarget';
 import { LiftingModel } from '../pose/lifting.js';
+import { shouldFallBackToAnalytical, shouldHoldPose } from './degradation.js';
 import {
   unpackLandmarks,
   type PoseModelSource,
@@ -101,7 +102,7 @@ async function handleFrame(
   // Tracking lost means the landmarks are noise, not a pose. Holding the
   // last good angles is the only honest thing to do: snapping to a garbage
   // retarget would look like the robot convulsing.
-  if (!pose3d || (holdOnLowConfidence && quality.state === 'lost')) {
+  if (pose3d === null || shouldHoldPose(quality, true, holdOnLowConfidence)) {
     held = true;
   } else {
     const analytical = solveAnalytical(limbDirectionsFromPose(pose3d));
@@ -117,7 +118,13 @@ async function handleFrame(
         const chain = chains[name];
         const before = chain.jointIndices.map((index) => angles[index]!);
         const result = solveChainIK(chain, targets[name], angles, analytical);
-        if (!result.converged && result.iterations >= DEFAULT_IK_OPTIONS.maxIterations) {
+        if (
+          shouldFallBackToAnalytical(
+            result.converged,
+            result.iterations,
+            DEFAULT_IK_OPTIONS.maxIterations,
+          )
+        ) {
           chain.jointIndices.forEach((index, i) => {
             angles[index] = before[i]!;
           });
