@@ -20,10 +20,11 @@ reported live in newtons, and switchable off in one click. Standing
 undisturbed it contributes **zero** horizontal force; it only holds the
 pelvis upright.
 
-**Live demo:** deployed at
-`marrionette-3dxaotriw-big-bhalla-codes-alot.vercel.app`, currently behind
-Vercel's deployment protection — it needs one account setting turned off
-before it is publicly reachable. See [Deployment](#deployment).
+**Live demo:**
+[marrionette-rd11oz6pv-big-bhalla-codes-alot.vercel.app](https://marrionette-rd11oz6pv-big-bhalla-codes-alot.vercel.app)
+— deployed and working, but currently behind Vercel's deployment
+protection, so it asks for a login instead of loading. One toggle in the
+project's settings makes it public; see [Deployment](#deployment).
 
 ## Privacy
 
@@ -183,11 +184,14 @@ leaving mid-session.
 The static frontend deploys to Vercel from `vercel.json`; the build is
 `npm run build -w web` and the output is `web/dist`.
 
-The current deployment is live but sits behind Vercel's deployment
-protection, so it asks for a login rather than loading. Turning that off is
-an account-level setting and has not been changed here. The thin Go backend
-and its Postgres are not deployed yet either — nothing in the demo depends
-on them.
+The current deployment is live and serving the build in this repository, but
+sits behind Vercel's deployment protection, so it returns a login redirect
+rather than the page. Turning that off is a project security setting and has
+not been changed here — it is at **Project → Settings → Deployment
+Protection → Vercel Authentication → Disabled**.
+
+The thin Go backend and its Postgres are not deployed. Nothing in the demo
+depends on them.
 
 ## Layout
 
