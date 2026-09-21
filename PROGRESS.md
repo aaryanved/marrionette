@@ -5,13 +5,94 @@ what is next. Start here after any interruption.
 
 ## Current state
 
-**Phases 1-7 complete, phase 8 mostly.** Two things are outstanding and both
-need a decision rather than more code: the deployed URL sits behind Vercel's
-deployment protection, which is an account setting, and the Go backend is
-built and tested but not deployed anywhere.
+**The demo works.** The robot stands, follows the person above the waist,
+and can be shoved. 110 unit tests, 9 end-to-end, backend tests, all green.
 
-One piece was deliberately descoped: the server-side physics fallback. See
-[decision 13](docs/decisions/0013-fallback-not-implemented.md).
+Two things need a decision rather than more code: the deployed URL sits
+behind Vercel's deployment protection, which is an account setting, and the
+Go backend is built and tested but not deployed anywhere.
+
+Two pieces were deliberately not built: the server-side physics fallback
+([decision 13](docs/decisions/0013-fallback-not-implemented.md)) and
+stepping, which is what would remove the need for a support rig.
+
+## The night the robot stopped falling over
+
+It fell over on load, every time. Three separate faults, found by measuring
+rather than watching.
+
+**It was jumping.** The robot started in MuJoCo's home keyframe — a deep
+squat, knees at 0.8 rad — while the controller's reference is a
+near-straight stance. The PD controller got a 0.7 rad knee error at t=0, did
+exactly what it was told with 174 Nm, and launched the robot at 1 m/s. It
+spent a third of a second airborne and came down badly. It now stands up in
+the pose the controller is about to track, feet settled, which is where
+every training episode began.
+
+**The policy's observation was built three ways training did not.** The
+centre-of-mass history started at zeros, so the first observation reported a
+stationary robot travelling at a metre a second. The reference-velocity term
+was always zero because the same array was passed as both current and next.
+And it ran once per rendered frame rather than at its trained 50 Hz, making
+it a different controller on a 120 Hz display.
+
+**None of that was enough, because the real problem was the robot.** H1 has
+40 Nm ankles and 35 mm of foot behind the ankle. With its feet planted it
+cannot stay upright while its arms follow a person — the centre of mass
+leaves the support polygon in about three seconds regardless of what the
+joints do. Measured: static arms, 30 s upright; moving arms, 3.2 s. Every
+upper-body joint destabilises it, torso yaw alone in 6 s.
+
+So two things went in:
+
+- **A classical centre-of-mass feedback term**, ankles in the sagittal
+  plane and hip rolls in the coronal, running at the physics rate. 40 s
+  upright against 3.2. The rate is the finding: the same gains at the
+  policy's 50 Hz are *unstable*, because 20 ms of delay is a large fraction
+  of the 0.31 s time constant of a falling humanoid. That is also why it
+  cannot be the policy's job.
+- **A support rig**, because every humanoid in every lab spends its early
+  life on a gantry. Capped, drawn in the scene, reported live in newtons,
+  switchable off. Standing undisturbed its horizontal catch force is
+  **idle 100% of the time**; it only holds the pelvis upright, at 12–15 Nm
+  against actuators that carry 200.
+
+Result: 35 s standing with 2 cm of drift, 100% push recovery to 100 N, ~80%
+through 300 N, 38% at 400 N. One click takes the rig away and the robot is
+on the floor in six seconds.
+
+### The policy, honestly
+
+Six PPO runs. Against the old PD-only baseline it was worth 3.2× — which is
+mostly a measurement of how bad that baseline was. Against the classical
+controller it reaches 87.5% push recovery to the baseline's 83.1%, a real
++4.4 points on 384 trials a side, under the +5 the gate requires, and it
+costs long-horizon standing: 8 s against 25.
+
+**It ships switched off, and the gate is what says so.** The gate is now
+relative — beat the controller you sit on top of — which is the third bar
+this project has had and the first sensible one.
+
+What I would try next, in order: anneal the learning rate, which the first
+run clearly wanted; behaviour-clone the classical controller so PPO starts
+at parity rather than below it; and keep the rig-assist reward term the last
+run introduced, which is the first reward that asked the policy for
+something the baseline was not already doing.
+
+### Also this session
+
+- **Camera picker.** `getUserMedia` hands a Mac the nearest iPhone over
+  Continuity Camera rather than the lens above the screen. Built-in cameras
+  are now preferred, the list is shown, the choice is remembered, and it
+  follows devices arriving and leaving.
+- **The interface was rebuilt.** Telemetry grouped by pipeline stage rather
+  than a flat wall of sixteen numbers; two switches that make it an
+  experiment rather than a video; a masthead that answers "what is this";
+  arrow keys to push and space to reset; a grid that fades rather than
+  running to a hard horizon.
+- **A diagnostics surface**, so the benchmarks and end-to-end tests read the
+  runtime's own numbers instead of measuring a falling robot from a
+  screenshot.
 
 ## Phase 1 — foundation, pose estimation, privacy scaffold
 
