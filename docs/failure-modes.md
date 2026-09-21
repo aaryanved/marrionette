@@ -16,6 +16,9 @@ as a silent gap.
 | Physics solver instability (NaN, exploding velocity) | Rolls back to the last good state and increments a visible fault counter | `web/tests/degradation.test.ts` — *physics solver instability* |
 | Underpowered device | Moves to the server-side physics path, visibly, after sustained trouble — never on one slow frame | `web/tests/performance.test.ts` |
 | Push control abuse | Visible cooldown between pushes | `web/src/ui/PushControl.tsx`; manual check below |
+| Support rig switched off | Robot falls in about six seconds; a banner says why | `e2e/pipeline.spec.ts` — *falls over without the support rig* |
+| Balance policy makes things worse | Ships switched off; the switch stays, and the panel reads `PD only` | Measured in `bench/RESULTS.md` experiment 8 |
+| Camera is the wrong one | Picker prefers built-in over a phone, and remembers the choice | `web/tests/cameras.test.ts` |
 | Benchmark submission abuse | Refused with `429` and a `Retry-After`, never silently dropped | `api/internal/httpapi/server_test.go` — *TestRateLimitsAndSaysSo* |
 | WebSocket disconnect in fallback mode | **Not implemented.** See below. | — |
 

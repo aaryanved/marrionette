@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SimulationRuntime } from '../runtime.js';
 
 interface Props {
@@ -13,6 +13,14 @@ const DIRECTIONS = [
   { label: '↓', deg: 180 },
   { label: '←', deg: 90 },
 ] as const;
+
+/** Arrow keys map to the same directions as the pad. */
+const KEY_DIRECTIONS: Record<string, number> = {
+  ArrowUp: 0,
+  ArrowRight: -90,
+  ArrowDown: 180,
+  ArrowLeft: 90,
+};
 
 const MIN_N = 50;
 const MAX_N = 400;
@@ -38,6 +46,22 @@ export function PushControl({ runtime, disabled }: Props) {
     [runtime, magnitude, cooling],
   );
 
+  // Arrow keys push, space resets. A demo somebody is going to poke at
+  // should not require aiming at a 34-pixel button.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+
+      const direction = KEY_DIRECTIONS[event.key];
+      if (direction === undefined) return;
+      event.preventDefault();
+      push(direction);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [push]);
+
   const blocked = disabled || !runtime || cooling;
 
   return (
@@ -60,7 +84,7 @@ export function PushControl({ runtime, disabled }: Props) {
           Push
         </span>
       </div>
-      <label className="push__force">
+      <label className="push__force" title="Arrow keys push in that direction">
         <input
           type="range"
           min={MIN_N}

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { SimulationRuntime, RuntimeStats } from '../runtime.js';
 
 interface Props {
@@ -15,6 +16,18 @@ export function SystemControls({ runtime, sim }: Props) {
   const rigOn = sim?.support.enabled ?? true;
   const policyOn = sim?.policy === 'residual';
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return;
+      if (event.key !== ' ' && event.key !== 'r' && event.key !== 'R') return;
+      event.preventDefault();
+      runtime?.reset();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [runtime]);
+
   return (
     <div className="switches">
       <Switch
@@ -31,7 +44,12 @@ export function SystemControls({ runtime, sim }: Props) {
         disabled={!runtime}
         onChange={(next) => runtime?.setPolicyEnabled(next)}
       />
-      <button type="button" className="button button--quiet" onClick={() => runtime?.reset()}>
+      <button
+        type="button"
+        className="button button--quiet"
+        onClick={() => runtime?.reset()}
+        title="Reset (space)"
+      >
         Reset
       </button>
     </div>

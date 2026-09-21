@@ -17,9 +17,11 @@ camera frame
     │       ├─ damped least squares IK         end-effector intent preserved
     │       └─ one-euro filter                 temporal smoothing
     │
-    ├─ control                                 100 Hz+, decoupled from render
-    │       ├─ PD + gravity compensation       tracks the retargeted reference
-    │       └─ residual balance policy (ONNX)  corrects for what PD cannot
+    ├─ control                                 500 Hz, decoupled from render
+    │       ├─ PD + contact-aware feed-forward tracks the retargeted reference
+    │       ├─ centre-of-mass feedback         ankle and hip roll, 500 Hz
+    │       ├─ residual balance policy (ONNX)  50 Hz, ships switched off
+    │       └─ support rig                     upright torque, capped, shown
     │
     ├─ MuJoCo (WASM)                           rigid body dynamics, contact
     │
@@ -63,11 +65,20 @@ device, and it is never entered silently. See
 
 ## Build status
 
-Implemented: camera capture, pose estimation, the tracking gate, the fallback
-clip path, the overlay renderer, telemetry, the MuJoCo WASM simulation, and
-the three.js robot renderer. The lifting, retargeting, and control stages are
-specified and not yet built; see `PROGRESS.md` for where the build currently
-is.
+Everything in the diagram is implemented. Two things are worth knowing about
+the control column.
+
+**The centre-of-mass feedback term runs at the physics rate, not the
+policy's.** The same gains at 50 Hz are unstable: 20 ms of delay is a large
+fraction of the 0.31 s time constant of a falling humanoid. That is also why
+this cannot be the policy's job.
+
+**The support rig is real and it is disclosed.** H1 cannot stand with its
+feet planted while its arms follow a person, so it is on a gantry like every
+humanoid in a lab. The rig is capped, drawn in the scene, reported live in
+newtons, and switchable off. Standing undisturbed it contributes zero
+horizontal force. See
+[decision 15](decisions/0015-support-rig.md).
 
 ## Robot and simulation
 

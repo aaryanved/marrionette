@@ -3,7 +3,7 @@
 Webcam motion capture driving a physically simulated humanoid robot, entirely
 in the browser. Your video never leaves the tab.
 
-![The H1 humanoid standing on a grid floor with its arms out, following a tracked pose; a telemetry panel on the left reports per-stage timings](docs/screenshot.png)
+![A Unitree H1 humanoid standing on a grid floor with one arm extended, following a tracked pose. An instrument panel on the left reports perception, control, simulation and per-stage timing; controls along the bottom offer a camera preview, a push pad and switches for the support rig and balance policy.](docs/screenshot.png)
 
 Stand in front of a camera and a Unitree H1 — 19 actuated joints, 51 kg,
 simulated by MuJoCo at 500 Hz under real gravity and contact — follows your
@@ -160,6 +160,15 @@ node training/motions/build-bundle.mjs && node training/motions/retarget.mjs
 
 Both training scripts refuse to export a model that misses their committed
 quality bar, so a bad run cannot quietly replace a good checkpoint.
+
+## Controls
+
+| | |
+|---|---|
+| Arrow keys, or the pad | Push the robot's torso in that direction |
+| Space, or Reset | Stand it back up |
+| Support rig | Take the robot off the gantry and watch what happens |
+| Balance policy | Switch the learned residual in; it ships off, and [why](bench/RESULTS.md) |
 
 ## Cameras
 
