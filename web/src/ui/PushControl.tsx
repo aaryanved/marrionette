@@ -92,6 +92,12 @@ export function PushControl({ runtime, disabled }: Props) {
           step={25}
           value={magnitude}
           onChange={(event) => setMagnitude(Number(event.target.value))}
+          // Hand focus back once the value is settled, so the arrow keys go
+          // back to pushing the robot rather than nudging this slider.
+          onPointerUp={(event) => event.currentTarget.blur()}
+          onKeyUp={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
           aria-label="Push force in newtons"
         />
         <output>{magnitude} N</output>
