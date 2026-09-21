@@ -65,7 +65,7 @@ describe('observation contract', () => {
 
     retargeted.forEach((value, i) => {
       const neutral = fixture.neutralReference[i];
-      expect(out[i]!).toBeCloseTo(neutral === null ? value : neutral, 9);
+      expect(out[i]!).toBeCloseTo(neutral ?? value, 9);
     });
   });
 

@@ -38,3 +38,41 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  api:
+    name: backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache-dependency-path: api/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+
+  python:
+    name: offline pipeline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Robot assets are reproducible from the model
+        # Regenerating must not change what is committed: the browser and
+        # the training pipeline have to be describing the same robot.
+        run: |
+          python physics/build_web_model.py
+          python physics/export_joint_map.py
+          python physics/export_fk_fixtures.py
+          git diff --exit-code --stat
+      - name: Fallback clip is reproducible
+        run: |
+          node web/scripts/generate-fallback-clip.mjs
+          git diff --exit-code --stat web/public/fallback
