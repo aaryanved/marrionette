@@ -1,5 +1,12 @@
-import { PDController } from '@marionette/control';
+import {
+  applyResidual,
+  composeReference,
+  ObservationBuilder,
+  PDController,
+} from '@marionette/control';
 import { ROBOT } from '@marionette/retarget';
+import { BalancePolicy } from './control/balancePolicy.js';
+import { DisturbanceLog, type DisturbanceStats, type PushRequest } from './control/disturbance.js';
 import { RobotSimulation, type DriveMode } from './physics/simulation.js';
 import { DARK_THEME, LIGHT_THEME, RobotScene } from './render/robotScene.js';
 import { RetargetClient } from './retarget/client.js';
@@ -29,6 +36,11 @@ export interface RuntimeStats {
   simTime: number;
   /** How the robot is being driven. */
   drive: DriveMode;
+  /** Whether the learned balance policy is running. */
+  policy: 'residual' | 'pd-only';
+  /** Milliseconds per policy inference. */
+  policyMs: number;
+  disturbance: DisturbanceStats;
 }
 
 export type StatsListener = (stats: RuntimeStats) => void;
@@ -45,6 +57,15 @@ export class SimulationRuntime {
    */
   private readonly retarget = new RetargetClient(ROBOT.joints.length);
   private readonly pd = new PDController();
+  private readonly observation = new ObservationBuilder();
+  private readonly disturbance = new DisturbanceLog();
+  private policy: BalancePolicy | null = null;
+
+  /** Reference the controller tracks: arms from the person, legs neutral. */
+  private readonly reference = new Float64Array(ROBOT.joints.length);
+  private readonly target = new Float64Array(ROBOT.joints.length);
+  private readonly previousCom = new Float64Array(3);
+  private policyEnabled = true;
   private scene: RobotScene | null = null;
   private rafHandle: number | null = null;
   private lastFrameAt = 0;
@@ -67,6 +88,9 @@ export class SimulationRuntime {
     stabilityFaults: 0,
     simTime: 0,
     drive: 'kinematic',
+    policy: 'pd-only',
+    policyMs: 0,
+    disturbance: { total: 0, recovered: 0, rate: null, last: null, pending: false },
   };
 
   async start(
@@ -89,8 +113,17 @@ export class SimulationRuntime {
     // picture; see setDriveMode.
     simulation.setDriveMode('dynamic');
     simulation.setController((sim) => {
+      // Reference first: the person above the waist, a fixed stance below.
+      composeReference(this.retarget.jointAngles, this.reference);
+      // Then the policy's correction, or nothing if it is not running.
+      applyResidual(
+        this.reference,
+        this.policy && this.policyEnabled ? this.policy.residual : null,
+        this.target,
+      );
+
       const torques = this.pd.compute(
-        this.retarget.jointAngles,
+        this.target,
         sim.qpos,
         sim.qvel,
         sim.biasForces,
@@ -98,6 +131,17 @@ export class SimulationRuntime {
       );
       sim.ctrl.set(torques);
     });
+
+    // The policy is an improvement, not a prerequisite. If it fails to load,
+    // the PD controller keeps tracking and the telemetry panel says so.
+    BalancePolicy.load()
+      .then((policy) => {
+        if (this.running) this.policy = policy;
+        else void policy.dispose();
+      })
+      .catch(() => {
+        this.policy = null;
+      });
 
     if (poseStream) this.retarget.attach(poseStream);
 
@@ -125,6 +169,28 @@ export class SimulationRuntime {
   /** Return the robot to its home keyframe. */
   reset(): void {
     this.simulation?.reset();
+    this.pd.reset();
+    this.policy?.clear();
+    this.disturbance.cancel();
+    this.previousCom.fill(0);
+  }
+
+  /** Shove the robot. Returns false when there is nothing to shove yet. */
+  push(request: PushRequest): boolean {
+    const simulation = this.simulation;
+    if (!simulation || simulation.driveMode !== 'dynamic') return false;
+    this.disturbance.push(simulation, request);
+    return true;
+  }
+
+  /** Turn the learned residual off, for the PD-only ablation. */
+  setPolicyEnabled(enabled: boolean): void {
+    this.policyEnabled = enabled;
+    if (!enabled) this.policy?.clear();
+  }
+
+  get disturbanceHistory() {
+    return this.disturbance.history;
   }
 
   /** Subscribe to the retargeting worker's status. */
@@ -146,6 +212,8 @@ export class SimulationRuntime {
     if (this.rafHandle !== null) cancelAnimationFrame(this.rafHandle);
     this.rafHandle = null;
     this.retarget.dispose();
+    void this.policy?.dispose();
+    this.policy = null;
     this.scene?.dispose();
     this.simulation?.dispose();
     this.scene = null;
@@ -168,6 +236,8 @@ export class SimulationRuntime {
       simulation.setJointAngles(this.retarget.jointAngles);
     }
     const steps = simulation.advance(elapsed);
+    this.disturbance.observe(simulation);
+    this.updatePolicy(simulation, elapsed);
     const physicsEnd = performance.now();
 
     scene.syncBodies(simulation.xpos, simulation.xquat, simulation.bodies);
@@ -187,6 +257,37 @@ export class SimulationRuntime {
     this.rafHandle = requestAnimationFrame(this.loop);
   };
 
+  /**
+   * Run the policy once per rendered frame against the latest state.
+   *
+   * Inference is asynchronous and the physics loop is not, so the controller
+   * uses the most recent residual rather than waiting for a fresh one. The
+   * lag is at most a frame, against a robot whose falling time constant is
+   * 0.31 s.
+   */
+  private updatePolicy(simulation: RobotSimulation, elapsed: number): void {
+    const policy = this.policy;
+    if (!policy || !this.policyEnabled || simulation.driveMode !== 'dynamic') return;
+
+    const values = this.observation.build({
+      pelvisRotation: simulation.pelvisRotation,
+      qpos: simulation.qpos,
+      qvel: simulation.qvel,
+      centreOfMass: simulation.centreOfMass,
+      previousCentreOfMass: this.previousCom,
+      controlDt: Math.max(elapsed, 1e-3),
+      footPositions: simulation.footPositions,
+      reference: this.reference,
+      nextReference: this.reference,
+      previousAction: policy.residual,
+      qposAdr: simulation.qposAdr,
+      dofAdr: simulation.dofAdr,
+    });
+
+    policy.update(values);
+    this.previousCom.set(simulation.centreOfMass);
+  }
+
   private publish(windowMs: number, simulation: RobotSimulation): void {
     const { frames, steps, physicsMs, renderMs } = this.accumulated;
     this.stats = {
@@ -197,6 +298,9 @@ export class SimulationRuntime {
       stabilityFaults: simulation.faultCounts.instability,
       simTime: simulation.time,
       drive: simulation.driveMode,
+      policy: this.policy && this.policyEnabled ? 'residual' : 'pd-only',
+      policyMs: this.policy?.averageMs ?? 0,
+      disturbance: this.disturbance.stats,
     };
     for (const listener of this.listeners) listener(this.stats);
 

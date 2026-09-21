@@ -61,7 +61,7 @@ def main() -> int:
     parser.add_argument("--steps", type=int, default=4_000_000)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--envs-per-worker", type=int, default=4)
-    parser.add_argument("--steps-per-env", type=int, default=64)
+    parser.add_argument("--steps-per-env", type=int, default=128)
     parser.add_argument("--episode-seconds", type=float, default=8.0)
     parser.add_argument("--learning-rate", type=float, default=3e-4)
     parser.add_argument("--seed", type=int, default=0)
@@ -145,6 +145,23 @@ def main() -> int:
             rew_buffer[step] = rewards
             done_buffer[step] = dones
 
+            # Bootstrap through time-limit truncations: those episodes did
+            # not fail, and treating them as terminal teaches the critic that
+            # lasting the full eight seconds is worth nothing.
+            truncated = [i for i, info in enumerate(infos) if info.get("truncated")]
+            if truncated:
+                with torch.no_grad():
+                    terminal = np.array(
+                        [normalizer.normalize(infos[i]["terminal_observation"][None, :])[0]
+                         for i in truncated],
+                        dtype=np.float32,
+                    )
+                    values = policy.critic(
+                        torch.as_tensor(terminal, device=device)
+                    ).squeeze(-1).cpu().numpy()
+                for slot, value in zip(truncated, np.atleast_1d(values)):
+                    rew_buffer[step, slot] += config.gamma * float(value)
+
             episode_returns += rewards
             episode_lengths += 1
             for i, (done, info) in enumerate(zip(dones, infos)):
@@ -186,7 +203,7 @@ def main() -> int:
             "episode_length": round(mean_length, 1),
             "survival_rate": round(survival, 3),
             **{k: round(float(np.mean(v)), 4) for k, v in info_terms.items()},
-            **{k: round(v, 4) for k, v in stats.items()},
+            **{k: round(v, 5) for k, v in stats.items()},
         }
         history.append(record)
 
@@ -194,7 +211,7 @@ def main() -> int:
             f"it {iteration:4d}  steps {total_steps / 1e6:5.2f}M  "
             f"return {mean_return:7.1f}  len {mean_length:5.1f}  "
             f"survive {survival:5.1%}  upright {record.get('upright', 0):.3f}  "
-            f"com {record.get('com_offset', 0):.3f}  "
+            f"com {record.get('com_offset', 0):.3f}  kl {record.get('approx_kl', 0):.4f}  "
             f"{total_steps / max(elapsed, 1e-6):6.0f} steps/s",
             flush=True,
         )

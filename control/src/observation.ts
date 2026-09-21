@@ -75,10 +75,11 @@ export class ObservationBuilder {
     let k = 0;
 
     // Gravity in the pelvis frame: the policy's sense of which way is down,
-    // and the only orientation signal it gets. Rᵀ · (0, 0, -1) is the third
-    // column of R negated.
-    out[k++] = -(r[2] ?? 0);
-    out[k++] = -(r[5] ?? 0);
+    // and the only orientation signal it gets. The rotation is world from
+    // body, so expressing a world vector in the body frame means Rᵀ v, and
+    // Rᵀ · (0, 0, -1) is the negated third *row* of R.
+    out[k++] = -(r[6] ?? 0);
+    out[k++] = -(r[7] ?? 0);
     out[k++] = -(r[8] ?? 0);
 
     // MuJoCo's free joint puts linear velocity first, then angular.

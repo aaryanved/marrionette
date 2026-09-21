@@ -29,9 +29,16 @@ def _worker(remote, parent_remote, make_envs: Callable[[], list], seed_base: int
                 for i, (env, action) in enumerate(zip(envs, payload)):
                     observation, reward, done, info = env.step(action)
                     if done:
-                        # Report the terminal observation, then start the next
-                        # episode: PPO bootstraps from the terminal value.
-                        info = {**info, "terminal_observation": observation}
+                        # An episode that ran out of time has not failed, and
+                        # zeroing its bootstrap would teach the value function
+                        # that surviving to the end is worth nothing. Report
+                        # the terminal observation so the trainer can
+                        # bootstrap through a truncation.
+                        info = {
+                            **info,
+                            "terminal_observation": observation,
+                            "truncated": not info["fell"],
+                        }
                         observation = env.reset()
                     observations[i] = observation
                     results.append((observation, reward, done, info))

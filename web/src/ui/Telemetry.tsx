@@ -32,7 +32,27 @@ export function Telemetry({ stream, source, sim, retarget }: Props) {
         value={retarget ? (retarget.source === 'lifting' ? 'lifted' : 'mediapipe') : '—'}
         tone={retarget && retarget.source !== 'lifting' ? 'warn' : undefined}
       />
-      <Row label="drive" value={sim ? sim.drive : '—'} />
+      <Row
+        label="balance"
+        value={sim ? (sim.policy === 'residual' ? 'residual' : 'pd only') : '—'}
+        tone={sim && sim.policy === 'pd-only' ? 'warn' : undefined}
+      />
+      <Row label="policy" value={sim && sim.policyMs ? `${sim.policyMs.toFixed(2)} ms` : '—'} />
+      <Row
+        label="recovered"
+        value={
+          sim && sim.disturbance.total
+            ? `${sim.disturbance.recovered}/${sim.disturbance.total}`
+            : '—'
+        }
+        tone={
+          sim && sim.disturbance.last
+            ? sim.disturbance.last.recovered
+              ? 'good'
+              : 'bad'
+            : undefined
+        }
+      />
       <Row label="render" value={sim ? `${sim.renderFps.toFixed(0)} fps` : '—'} />
       <Row label="physics" value={sim ? `${sim.physicsHz.toFixed(0)} Hz` : '—'} />
       <Row

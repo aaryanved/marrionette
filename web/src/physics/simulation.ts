@@ -24,6 +24,14 @@ const VELOCITY_LIMIT = 500;
  */
 const HOME_ROOT = ROBOT.homeQpos.slice(0, 7);
 
+/** A disturbance applied to the robot's torso. */
+export interface Push {
+  /** Force in newtons, in world coordinates. */
+  force: readonly [number, number, number];
+  /** How long to apply it, in seconds. */
+  durationSeconds: number;
+}
+
 export interface SimulationFaults {
   /** Times the solver produced NaN or an exploding velocity and was reset. */
   instability: number;
@@ -88,6 +96,13 @@ export class RobotSimulation {
 
   /** qpos indices of the actuated joints, in the retargeter's joint order. */
   private readonly jointQposAdr = ROBOT.joints.map((joint) => joint.qposAdr);
+  private readonly jointDofAdr = ROBOT.joints.map((joint) => joint.dofAdr);
+
+  private torsoBodyId = 0;
+  private pelvisBodyId = 0;
+  private footSiteIds: number[] = [];
+  private pushStepsLeft = 0;
+  private readonly pushForce = new Float64Array(3);
 
   private constructor(
     private readonly mujoco: MujocoModule,
@@ -125,12 +140,83 @@ export class RobotSimulation {
     }
 
     const simulation = new RobotSimulation(mujoco, model, data, bodies);
+    simulation.resolveIds();
     simulation.reset();
     return simulation;
   }
 
+  /** Look up the bodies and sites the controller and the policy need. */
+  private resolveIds(): void {
+    const body = (name: string) =>
+      this.mujoco.mj_name2id(this.model, this.mujoco.mjtObj.mjOBJ_BODY.value, name);
+    const site = (name: string) =>
+      this.mujoco.mj_name2id(this.model, this.mujoco.mjtObj.mjOBJ_SITE.value, name);
+
+    this.torsoBodyId = body('torso_link');
+    this.pelvisBodyId = body('pelvis');
+    this.footSiteIds = [site('left_foot'), site('right_foot')];
+  }
+
   get timestep(): number {
     return this.model.opt.timestep;
+  }
+
+  /** qpos index per actuated joint, in the retargeter's joint order. */
+  get qposAdr(): readonly number[] {
+    return this.jointQposAdr;
+  }
+
+  /** qvel index per actuated joint. */
+  get dofAdr(): readonly number[] {
+    return this.jointDofAdr;
+  }
+
+  /** Pelvis rotation, world from body, row-major 3x3. */
+  get pelvisRotation(): Float64Array {
+    const xmat = this.data.xmat as Float64Array;
+    return xmat.subarray(this.pelvisBodyId * 9, this.pelvisBodyId * 9 + 9);
+  }
+
+  /** Height of the pelvis above the floor, in metres. */
+  get pelvisHeight(): number {
+    return this.xpos[this.pelvisBodyId * 3 + 2] ?? 0;
+  }
+
+  /** How upright the robot is: 1 standing, 0 lying down. */
+  get uprightness(): number {
+    // Third row of the pelvis rotation dotted with world up.
+    return this.pelvisRotation[8] ?? 0;
+  }
+
+  /** Whole-model centre of mass, in world coordinates. */
+  get centreOfMass(): Float64Array {
+    return (this.data.subtree_com as Float64Array).subarray(0, 3);
+  }
+
+  /** World positions of the two foot sites, 3 floats each. */
+  get footPositions(): Float64Array {
+    const sites = this.data.site_xpos as Float64Array;
+    const out = new Float64Array(6);
+    this.footSiteIds.forEach((id, i) => {
+      out[i * 3] = sites[id * 3] ?? 0;
+      out[i * 3 + 1] = sites[id * 3 + 1] ?? 0;
+      out[i * 3 + 2] = sites[id * 3 + 2] ?? 0;
+    });
+    return out;
+  }
+
+  /**
+   * Shove the robot's torso. The force is applied for `durationSeconds` of
+   * simulated time, which is what makes a push an impulse rather than a
+   * permanent wind.
+   */
+  applyPush(push: Push): void {
+    this.pushForce.set(push.force);
+    this.pushStepsLeft = Math.max(1, Math.round(push.durationSeconds / this.timestep));
+  }
+
+  get pushActive(): boolean {
+    return this.pushStepsLeft > 0;
   }
 
   get driveMode(): DriveMode {
@@ -212,6 +298,8 @@ export class RobotSimulation {
   reset(): void {
     this.mujoco.mj_resetDataKeyframe(this.model, this.data, 0);
     this.mujoco.mj_forward(this.model, this.data);
+    this.pushStepsLeft = 0;
+    this.pushForce.fill(0);
     this.accumulator = 0;
     this.takeSnapshot();
   }
@@ -241,6 +329,7 @@ export class RobotSimulation {
     let steps = 0;
     while (this.accumulator >= this.timestep && steps < maxSteps) {
       this.controller?.(this);
+      this.writePushForce();
       this.mujoco.mj_step(this.model, this.data);
       this.accumulator -= this.timestep;
       steps += 1;
@@ -255,6 +344,18 @@ export class RobotSimulation {
     return steps;
   }
 
+  private writePushForce(): void {
+    const applied = this.data.xfrc_applied as Float64Array;
+    applied.fill(0);
+    if (this.pushStepsLeft > 0) {
+      const base = this.torsoBodyId * 6;
+      applied[base] = this.pushForce[0]!;
+      applied[base + 1] = this.pushForce[1]!;
+      applied[base + 2] = this.pushForce[2]!;
+      this.pushStepsLeft -= 1;
+    }
+  }
+
   /** The free root's home pose, used to pin the robot in kinematic mode. */
   private get homeRoot(): number[] {
     return HOME_ROOT;
@@ -263,6 +364,7 @@ export class RobotSimulation {
   /** Step exactly once, for deterministic tests and benchmarks. */
   step(): void {
     this.controller?.(this);
+    this.writePushForce();
     this.mujoco.mj_step(this.model, this.data);
     if (!this.isStable()) this.recover();
     else this.takeSnapshot();

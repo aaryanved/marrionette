@@ -156,6 +156,73 @@ body {
   gap: 16px;
 }
 
+.push {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+}
+
+.push__pad {
+  display: grid;
+  grid-template-areas:
+    '. n .'
+    'w c e'
+    '. s .';
+  gap: 4px;
+}
+
+.push__direction {
+  appearance: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 15px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.push__direction:hover:not(:disabled) {
+  border-color: var(--live);
+  color: var(--live);
+}
+
+.push__direction:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.push__label {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.push__pad[data-cooling='true'] .push__label {
+  color: var(--warn);
+}
+
+.push__force {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.push__force input {
+  width: 96px;
+  accent-color: var(--live);
+}
+
 .stage__actions {
   display: flex;
   align-items: flex-end;

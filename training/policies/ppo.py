@@ -20,17 +20,32 @@ from torch import nn
 
 @dataclasses.dataclass
 class PPOConfig:
-    steps_per_env: int = 64
-    epochs: int = 5
+    steps_per_env: int = 128
+    epochs: int = 3
     minibatches: int = 4
-    gamma: float = 0.99
+    # At 50 Hz decisions, 0.99 is a two-second horizon — shorter than the
+    # thing being learned. Balance pays off over several seconds, so the
+    # discount has to reach that far or the policy optimizes per-step reward
+    # and lets itself fall.
+    gamma: float = 0.995
     gae_lambda: float = 0.95
     clip_range: float = 0.2
     value_coefficient: float = 0.5
-    entropy_coefficient: float = 0.004
+    # Zero. The action is a residual in radians applied to a robot that is
+    # already marginally stable; an entropy bonus inflates the exploration
+    # noise and the policy shakes itself over before it learns anything.
+    # The log-std is a learned parameter and can widen on its own if that
+    # actually helps.
+    entropy_coefficient: float = 0.0
     max_grad_norm: float = 1.0
-    learning_rate: float = 3e-4
-    initial_log_std: float = -1.0
+    learning_rate: float = 1e-4
+    # Stop an update early once the new policy has moved this far from the
+    # old one. Without it, clip fractions ran at 0.8 -- four fifths of every
+    # batch pinned to the clip boundary, which is PPO taking steps far
+    # larger than it is meant to and the reason the first runs diverged.
+    target_kl: float = 0.02
+    # exp(-2.5) ~ 0.08, so about 0.065 rad of initial noise on a leg joint.
+    initial_log_std: float = -2.5
 
 
 class RunningNormalizer:
@@ -72,7 +87,8 @@ def layer_init(layer: nn.Linear, std: float = np.sqrt(2)) -> nn.Linear:
 
 class ActorCritic(nn.Module):
     def __init__(self, observation_size: int, action_size: int, hidden: int = 256,
-                 initial_log_std: float = -1.0):
+                 # exp(-2.5) ~ 0.08, so about 0.065 rad of initial noise on a leg joint.
+    initial_log_std: float = -2.5):
         super().__init__()
         self.actor = nn.Sequential(
             layer_init(nn.Linear(observation_size, hidden)),
@@ -170,10 +186,19 @@ class PPO:
         minibatch_size = batch_size // cfg.minibatches
         indices = np.arange(batch_size)
 
-        stats = {"policy_loss": 0.0, "value_loss": 0.0, "entropy": 0.0, "clip_fraction": 0.0}
+        stats = {
+            "policy_loss": 0.0,
+            "value_loss": 0.0,
+            "entropy": 0.0,
+            "clip_fraction": 0.0,
+            "approx_kl": 0.0,
+        }
         updates = 0
+        stop = False
 
         for _ in range(cfg.epochs):
+            if stop:
+                break
             np.random.shuffle(indices)
             for start in range(0, batch_size, minibatch_size):
                 batch = indices[start : start + minibatch_size]
@@ -181,7 +206,10 @@ class PPO:
                     b_obs[batch], b_actions[batch]
                 )
 
-                ratio = (new_log_probs - b_log_probs[batch]).exp()
+                log_ratio = new_log_probs - b_log_probs[batch]
+                ratio = log_ratio.exp()
+                with torch.no_grad():
+                    approx_kl = ((ratio - 1) - log_ratio).mean().item()
                 surrogate = b_advantages[batch] * ratio
                 clipped = b_advantages[batch] * torch.clamp(
                     ratio, 1 - cfg.clip_range, 1 + cfg.clip_range
@@ -207,6 +235,11 @@ class PPO:
                 stats["clip_fraction"] += (
                     ((ratio - 1).abs() > cfg.clip_range).float().mean().detach().item()
                 )
+                stats["approx_kl"] += approx_kl
                 updates += 1
+
+                if approx_kl > cfg.target_kl * 1.5:
+                    stop = True
+                    break
 
         return {key: value / max(1, updates) for key, value in stats.items()}

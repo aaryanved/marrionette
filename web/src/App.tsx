@@ -3,6 +3,7 @@ import { usePoseStream } from './hooks/usePoseStream.js';
 import type { RetargetStatus } from './retarget/client.js';
 import type { SimulationRuntime, RuntimeStats } from './runtime.js';
 import { CameraGate } from './ui/CameraGate.js';
+import { PushControl } from './ui/PushControl.js';
 import { CameraPanel } from './ui/CameraPanel.js';
 import { Stage } from './ui/Stage.js';
 import { Telemetry } from './ui/Telemetry.js';
@@ -39,6 +40,7 @@ export function App() {
         </div>
         <div className="stage__controls">
           <CameraPanel stream={stream} status={status} />
+          <PushControl runtime={runtime} disabled={simStats?.drive !== 'dynamic'} />
           <div className="stage__actions">
             <CameraGate
               status={status}

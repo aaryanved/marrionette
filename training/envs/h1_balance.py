@@ -49,6 +49,26 @@ TORSO_BODY = "torso_link"
 # demo is actually looking at.
 UPPER_BODY_PREFIXES = ("torso", "left_shoulder", "right_shoulder", "left_elbow", "right_elbow")
 
+# The reference the legs track: a fixed, slightly-flexed stance rather than
+# the person's own leg motion.
+#
+# This is a product decision as much as a control one. A webcam sees someone
+# standing in a room; their legs shift weight and take small steps that a
+# robot with its feet planted cannot reproduce, and replaying those joint
+# angles walks the centre of mass straight out of the support polygon. An
+# analytic balance controller that holds the robot up indefinitely against a
+# neutral reference falls in two seconds against a retargeted one.
+#
+# So the arms follow the person and the legs balance. See
+# docs/decisions/0012-legs-balance-arms-follow.md.
+NEUTRAL_LEG_POSE = {
+    "hip_yaw": 0.0,
+    "hip_roll": 0.0,
+    "hip_pitch": 0.0,
+    "knee": 0.1,
+    "ankle": -0.1,
+}
+
 
 @dataclasses.dataclass
 class DomainRandomization:
@@ -99,6 +119,8 @@ class EnvConfig:
     residual_scale_legs: float = 0.8
     residual_scale_waist: float = 0.4
     residual_scale_arms: float = 0.2
+    # Replace the reference's leg angles with NEUTRAL_LEG_POSE.
+    neutral_legs: bool = True
     randomization: DomainRandomization = dataclasses.field(default_factory=DomainRandomization)
     pushes: PushSchedule = dataclasses.field(default_factory=PushSchedule)
     # Reward weights.
@@ -107,7 +129,11 @@ class EnvConfig:
     w_upright: float = 0.8
     w_com: float = 0.8
     w_survive: float = 1.0
-    w_action: float = 0.05
+    # Large enough to matter. The residual is a correction, not a style: a
+    # policy left free to make big ones wanders into them, and the first
+    # runs grew their mean squared action from 0.007 to 0.37 while getting
+    # steadily worse at staying upright.
+    w_action: float = 0.5
     w_torque: float = 0.002
     # Termination.
     min_pelvis_height: float = 0.5
@@ -178,6 +204,15 @@ class H1BalanceEnv:
             [name.startswith(UPPER_BODY_PREFIXES) for name in self.joint_names]
         )
 
+        self.neutral_reference = np.zeros(len(self.joint_names))
+        self.leg_joints = np.zeros(len(self.joint_names), dtype=bool)
+        for i, name in enumerate(self.joint_names):
+            for suffix, value in NEUTRAL_LEG_POSE.items():
+                if name.endswith(suffix):
+                    self.neutral_reference[i] = value
+                    self.leg_joints[i] = True
+                    break
+
         config = self.config
         self.residual_scale = np.array(
             [
@@ -239,7 +274,9 @@ class H1BalanceEnv:
         mujoco.mj_resetDataKeyframe(self.model, self.data, 0)
 
         self._window[:] = 0
-        window = self.reference.sample(rng, self.steps_per_episode + 2)
+        window = self.reference.sample(rng, self.steps_per_episode + 2).copy()
+        if cfg.neutral_legs:
+            window[:, self.leg_joints] = self.neutral_reference[self.leg_joints]
         self._window[:] = window
 
         # Start standing in the first reference pose rather than the model's
@@ -421,6 +458,9 @@ class H1BalanceEnv:
         error = self.data.qpos[self.qpos_adr] - reference
 
         upper = float(np.mean(np.square(error[self.upper_body])))
+        # For the legs this is a mild pull back towards the neutral stance,
+        # not an instruction to copy the person: the policy needs room to use
+        # them for balance.
         lower = float(np.mean(np.square(error[~self.upper_body])))
         track_upper = np.exp(-12.0 * upper)
         track_lower = np.exp(-4.0 * lower)
