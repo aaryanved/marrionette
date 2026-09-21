@@ -21,7 +21,7 @@ undisturbed it contributes **zero** horizontal force; it only holds the
 pelvis upright.
 
 **Live demo:**
-[marrionette-rd11oz6pv-big-bhalla-codes-alot.vercel.app](https://marrionette-rd11oz6pv-big-bhalla-codes-alot.vercel.app)
+[marrionette-3ni0oswqi-big-bhalla-codes-alot.vercel.app](https://marrionette-3ni0oswqi-big-bhalla-codes-alot.vercel.app)
 — deployed and working, but currently behind Vercel's deployment
 protection, so it asks for a login instead of loading. One toggle in the
 project's settings makes it public; see [Deployment](#deployment).
