@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="'IBM Plex Mono', ui-monospace, monospace">
+  <style>
+    .box { fill: none; stroke: #8c93a0; stroke-width: 1.2; }
+    .browser { stroke: #4ea8de; stroke-dasharray: 5 4; }
+    .server { stroke: #8c93a0; stroke-dasharray: 5 4; }
+    .label { fill: #8c93a0; font-size: 11px; letter-spacing: .08em; }
+    .title { fill: #4ea8de; font-size: 11px; letter-spacing: .12em; }
+    .stage { fill: #e8ecf1; font-size: 13px; }
+    .note { fill: #8c93a0; font-size: 10.5px; }
+    .arrow { stroke: #8c93a0; stroke-width: 1.2; fill: none; marker-end: url(#head); }
+    .accent { stroke: #4ea8de; }
+    @media (prefers-color-scheme: light) {
+      .stage { fill: #14181d; }
+      .label, .note { fill: #5c6470; }
+      .title { fill: #1f7ae0; }
+    }
+  </style>
+  <defs>
+    <marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8c93a0"/>
+    </marker>
+  </defs>
+
+  <rect x="14" y="14" width="620" height="442" rx="4" class="box browser"/>
+  <text x="30" y="36" class="title">THE BROWSER TAB</text>
+  <text x="30" y="52" class="note">nothing below this line leaves the device</text>
+
+  <rect x="36" y="72" width="164" height="44" rx="3" class="box"/>
+  <text x="50" y="92" class="stage">camera</text>
+  <text x="50" y="107" class="note">getUserMedia, 30 fps</text>
+
+  <rect x="36" y="140" width="164" height="52" rx="3" class="box"/>
+  <text x="50" y="160" class="stage">pose estimation</text>
+  <text x="50" y="175" class="note">MediaPipe, WASM</text>
+  <text x="50" y="187" class="note">33 landmarks</text>
+
+  <rect x="36" y="216" width="164" height="52" rx="3" class="box"/>
+  <text x="50" y="236" class="stage">2D → 3D lifting</text>
+  <text x="50" y="251" class="note">ONNX, 4.4 MB</text>
+  <text x="50" y="263" class="note">74.8 mm MPJPE</text>
+
+  <rect x="24" y="128" width="188" height="272" rx="4" class="box server"/>
+  <text x="36" y="392" class="label">WEB WORKER</text>
+
+  <rect x="36" y="292" width="164" height="64" rx="3" class="box"/>
+  <text x="50" y="312" class="stage">retargeting</text>
+  <text x="50" y="327" class="note">analytical + DLS IK</text>
+  <text x="50" y="339" class="note">one-euro filter</text>
+  <text x="50" y="351" class="note">0.06 ms</text>
+
+  <rect x="248" y="140" width="176" height="64" rx="3" class="box"/>
+  <text x="262" y="160" class="stage">balance policy</text>
+  <text x="262" y="175" class="note">PPO residual, ONNX</text>
+  <text x="262" y="187" class="note">0.4 ms, 50 Hz</text>
+  <text x="262" y="199" class="note">legs only</text>
+
+  <rect x="248" y="234" width="176" height="64" rx="3" class="box accent"/>
+  <text x="262" y="254" class="stage">PD control</text>
+  <text x="262" y="269" class="note">+ gravity feed-forward</text>
+  <text x="262" y="281" class="note">500 Hz, in the loop</text>
+
+  <rect x="248" y="328" width="176" height="64" rx="3" class="box accent"/>
+  <text x="262" y="348" class="stage">MuJoCo</text>
+  <text x="262" y="363" class="note">WASM, 2 ms step</text>
+  <text x="262" y="375" class="note">H1, 19 joints, 51 kg</text>
+
+  <rect x="466" y="234" width="150" height="64" rx="3" class="box"/>
+  <text x="480" y="254" class="stage">three.js</text>
+  <text x="480" y="269" class="note">60 fps</text>
+  <text x="480" y="281" class="note">decoupled rate</text>
+
+  <rect x="466" y="328" width="150" height="64" rx="3" class="box"/>
+  <text x="480" y="348" class="stage">telemetry</text>
+  <text x="480" y="363" class="note">per-stage timing</text>
+  <text x="480" y="375" class="note">always visible</text>
+
+  <path class="arrow" d="M118,116 L118,138"/>
+  <path class="arrow" d="M118,192 L118,214"/>
+  <path class="arrow" d="M118,268 L118,290"/>
+  <path class="arrow" d="M200,324 L240,324 L240,270 L246,270"/>
+  <path class="arrow" d="M336,204 L336,232"/>
+  <path class="arrow" d="M336,298 L336,326"/>
+  <path class="arrow accent" d="M424,360 L446,360 L446,290 L464,290" marker-end="url(#head)"/>
+  <path class="arrow" d="M424,360 L464,360"/>
+  <text x="352" y="222" class="note">residual</text>
+  <text x="352" y="318" class="note">torques</text>
+  <text x="444" y="252" class="note">state</text>
+
+  <rect x="662" y="234" width="212" height="102" rx="4" class="box server"/>
+  <text x="678" y="258" class="title">BACKEND</text>
+  <text x="678" y="278" class="stage">Go + Postgres</text>
+  <text x="678" y="295" class="note">anonymized benchmark</text>
+  <text x="678" y="308" class="note">summaries, on request</text>
+  <text x="678" y="326" class="note">floats only — no imagery,</text>
+
+  <path class="arrow" d="M616,300 L658,300"/>
+  <text x="620" y="292" class="note">opt-in</text>
+
+  <text x="662" y="366" class="note">no pose data, no identifiers</text>
+  <text x="662" y="392" class="note">the demo works with this down</text>
+</svg>
