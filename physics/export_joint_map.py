@@ -46,7 +46,13 @@ CHAINS = {
             "left_knee_link",
             "left_ankle_link",
         ],
-        "site": "left_foot",
+        # The leg's IK end-effector is the ankle joint, not the foot site.
+        # MediaPipe's end-of-leg landmark is the ankle, and the target
+        # scaling compares robot reach against human reach: measuring one to
+        # the sole and the other to the ankle makes the robot bend its knees
+        # to reach a target that is too close.
+        "site": None,
+        "body": "left_ankle_link",
     },
     "rightLeg": {
         "root": "pelvis",
@@ -57,7 +63,8 @@ CHAINS = {
             "right_knee_link",
             "right_ankle_link",
         ],
-        "site": "right_foot",
+        "site": None,
+        "body": "right_ankle_link",
     },
     "leftArm": {
         "root": "torso_link",
@@ -107,14 +114,19 @@ def export_chains(model: mujoco.MjModel) -> dict:
                 }
             )
 
-        site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, spec["site"])
+        if spec["site"] is None:
+            end_effector = {"body": spec["body"], "pos": [0.0, 0.0, 0.0]}
+        else:
+            site = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_SITE, spec["site"])
+            end_effector = {
+                "site": spec["site"],
+                "pos": [round(float(v), 6) for v in model.site_pos[site]],
+            }
+
         chains[name] = {
             "root": spec["root"],
             "links": links,
-            "endEffector": {
-                "site": spec["site"],
-                "pos": [round(float(v), 6) for v in model.site_pos[site]],
-            },
+            "endEffector": end_effector,
         }
     return chains
 

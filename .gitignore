@@ -17,3 +17,4 @@ physics/mujoco_src/
 test-results/
 playwright-report/
 pose/data/
+training/motions/generated/

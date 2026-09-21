@@ -40,9 +40,10 @@ export interface IKOptions {
  * Chosen by sweeping against the MuJoCo fixtures in the regime this solver
  * actually runs in: seeded with the analytical solution and asked to move an
  * end-effector by the 3-8 cm that limb-length differences call for. There it
- * converges on 90% of targets in 2.3 iterations on average, with a mean
- * residual of 7 mm; the rest are targets displaced outside the workspace,
- * which no amount of iteration would reach.
+ * converges on 85% of targets in 2.7 iterations on average, with a mean
+ * residual of 9.5 mm. The rest are targets displaced outside the workspace —
+ * the fixtures sample joint configurations near the limits and then push the
+ * target further out — which no amount of iteration would reach.
  */
 export const DEFAULT_IK_OPTIONS: IKOptions = {
   maxIterations: 10,

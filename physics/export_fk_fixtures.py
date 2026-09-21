@@ -97,16 +97,22 @@ def end_effectors(model, data) -> dict:
     Legs are rooted at the pelvis and arms at the chest, matching the frames
     the IK solver works in.
     """
+    # These have to match the chain definitions in export_joint_map.py: legs
+    # end at the ankle joint, arms at the hand site.
     out = {}
-    for chain, root, site in [
-        ("leftLeg", "pelvis", "left_foot"),
-        ("rightLeg", "pelvis", "right_foot"),
-        ("leftArm", "torso_link", "left_hand"),
-        ("rightArm", "torso_link", "right_hand"),
+    for chain, root, kind, name in [
+        ("leftLeg", "pelvis", "body", "left_ankle_link"),
+        ("rightLeg", "pelvis", "body", "right_ankle_link"),
+        ("leftArm", "torso_link", "site", "left_hand"),
+        ("rightArm", "torso_link", "site", "right_hand"),
     ]:
         rotation = frame_of(model, data, root)
         origin = data.xpos[body_id(model, root)]
-        position = data.site_xpos[site_id(model, site)]
+        position = (
+            data.xpos[body_id(model, name)]
+            if kind == "body"
+            else data.site_xpos[site_id(model, name)]
+        )
         local = rotation.T @ (position - origin)
         out[chain] = [round(float(v), 9) for v in local]
     return out

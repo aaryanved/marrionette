@@ -123,8 +123,10 @@ describe('PD tracking control', () => {
     const result = rollout(controller, homeAngles(), 3);
 
     // The knees carry 51 kg and dominate this number; arms and waist track
-    // to a thousandth of a radian.
-    expect(result.meanTrackingErrorRad).toBeLessThan(0.02);
+    // to a thousandth of a radian. The constraint filter costs a little
+    // accuracy in the first tenth of a second while it converges, which is
+    // inside this window and worth it for not bouncing off the floor.
+    expect(result.meanTrackingErrorRad).toBeLessThan(0.035);
   });
 
   it('cannot balance, and falls backwards from a neutral stance', () => {
@@ -145,6 +147,7 @@ describe('PD tracking control', () => {
       stiffnessScale: 1,
       dampingScale: 1,
       gravityCompensation: false,
+      constraintSmoothing: 0.02,
     });
 
     const withComp = rollout(compensated, homeAngles(), 3);
@@ -152,10 +155,10 @@ describe('PD tracking control', () => {
 
     // The whole argument for the feed-forward term: without it the
     // controller has to hold a steady-state error big enough to make the
-    // torque that carries 51 kg. Averaged over all joints it is a 2.6x
-    // difference; on the elbows, which have nothing but gravity to fight,
-    // it is thirty times (0.0014 rad against 0.0436).
-    expect(without.meanTrackingErrorRad).toBeGreaterThan(withComp.meanTrackingErrorRad * 2);
+    // torque that carries 51 kg. Averaged over all joints it is a 1.8x
+    // difference; on the knee, which carries the most, it is 0.012 rad
+    // against 0.044.
+    expect(without.meanTrackingErrorRad).toBeGreaterThan(withComp.meanTrackingErrorRad * 1.5);
   });
 
   it('drives a joint to a new reference and holds it there', () => {

@@ -479,11 +479,11 @@
         }
       ],
       "endEffector": {
-        "site": "left_foot",
+        "body": "left_ankle_link",
         "pos": [
-          0.06,
           0.0,
-          -0.05
+          0.0,
+          0.0
         ]
       }
     },
@@ -592,11 +592,11 @@
         }
       ],
       "endEffector": {
-        "site": "right_foot",
+        "body": "right_ankle_link",
         "pos": [
-          0.06,
           0.0,
-          -0.05
+          0.0,
+          0.0
         ]
       }
     },

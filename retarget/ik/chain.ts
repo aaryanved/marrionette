@@ -33,7 +33,8 @@ export interface ChainLink {
 export interface ChainSpec {
   root: string;
   links: ChainLink[];
-  endEffector: { site: string; pos: readonly number[] };
+  /** Offset from the last link's frame; legs end at the ankle joint itself. */
+  endEffector: { site?: string; body?: string; pos: readonly number[] };
 }
 
 export type ChainName = 'leftLeg' | 'rightLeg' | 'leftArm' | 'rightArm';

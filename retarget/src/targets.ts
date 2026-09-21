@@ -48,14 +48,17 @@ interface LimbSpec {
 }
 
 const LIMBS: Record<ChainName, LimbSpec> = {
+  // The leg's end-effector is the ankle on both sides of the comparison.
+  // Aiming at the sole while measuring the robot to its ankle joint makes
+  // the target too close and the robot stands in a permanent crouch.
   leftLeg: {
-    path: [LANDMARK.leftHip, LANDMARK.leftKnee, LANDMARK.leftAnkle],
-    endEffector: [LANDMARK.leftHeel, LANDMARK.leftFootIndex],
+    path: [LANDMARK.leftHip, LANDMARK.leftKnee],
+    endEffector: [LANDMARK.leftAnkle],
     frame: 'pelvis',
   },
   rightLeg: {
-    path: [LANDMARK.rightHip, LANDMARK.rightKnee, LANDMARK.rightAnkle],
-    endEffector: [LANDMARK.rightHeel, LANDMARK.rightFootIndex],
+    path: [LANDMARK.rightHip, LANDMARK.rightKnee],
+    endEffector: [LANDMARK.rightAnkle],
     frame: 'pelvis',
   },
   leftArm: {

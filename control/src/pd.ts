@@ -8,18 +8,25 @@ import gains from '../gains.json' with { type: 'json' };
  * with a proportional-derivative law, and feed forward the bias forces so the
  * robot is not spending its whole error budget fighting its own weight.
  *
- *   tau = kp (q_ref - q) - kd q_dot + (bias - constraint)
+ *   tau = kp (q_ref - q) - kd q_dot + (bias - filtered constraint)
  *
  * The feed-forward term deserves a note. `qfrc_bias` is gravity plus
  * Coriolis and centrifugal forces, which is the whole story for a fixed-base
  * arm. A humanoid standing on the floor is not that: the ground is holding
  * most of its weight up, and those contact forces appear in
- * `qfrc_constraint`, not in the bias. Feeding forward the bias alone
- * overstates what the legs have to carry and leaves the knees sagging by
- * about 0.2 rad under 51 kg. Subtracting the constraint forces is what
- * static equilibrium actually asks for — M q̈ + bias = actuator + constraint,
- * so at rest actuator = bias - constraint — and it cuts knee tracking error
- * by a factor of ten.
+ * `qfrc_constraint`. Feeding forward the bias alone overstates what the legs
+ * have to carry and leaves the knees sagging about 0.04 rad under 51 kg.
+ * Static equilibrium says what the right term is — M q̈ + bias = actuator +
+ * constraint, so at rest actuator = bias - constraint.
+ *
+ * But `qfrc_constraint` is not a feed-forward quantity: it is a *result* of
+ * the torques being applied. Feeding it straight back closes an undamped
+ * algebraic loop — the legs push, the ground pushes back harder, the term
+ * grows, and the robot bounces itself off the floor. Measured, it cuts time
+ * to fall from 1.9 s to 1.4 s while the feet repeatedly leave the ground.
+ * Low-pass filtering it breaks the loop and keeps the benefit: 3.1 s to
+ * fall, knee error 0.012 rad. See
+ * docs/decisions/0009-contact-aware-gravity-compensation.md.
  *
  * This is deliberately not a balance controller. It tracks a reference and
  * nothing else; keeping the robot upright when the reference is dynamically
@@ -40,12 +47,19 @@ export interface PDOptions {
   dampingScale: number;
   /** Feed forward the gravity and contact terms described above. */
   gravityCompensation: boolean;
+  /**
+   * Low-pass coefficient for the constraint term, per control step. At the
+   * 500 Hz physics rate, 0.02 is roughly a 16 Hz cutoff — fast enough to
+   * track a change of stance, slow enough not to close the loop.
+   */
+  constraintSmoothing: number;
 }
 
 export const DEFAULT_PD_OPTIONS: PDOptions = {
   stiffnessScale: 1,
   dampingScale: 1,
   gravityCompensation: true,
+  constraintSmoothing: 0.02,
 };
 
 export class PDController {
@@ -57,6 +71,8 @@ export class PDController {
   /** qvel index per actuated joint. */
   readonly dofAdr: Int32Array;
   readonly torques: Float64Array;
+  /** Low-passed constraint forces, per actuated joint. */
+  private readonly smoothedConstraint: Float64Array;
 
   constructor(private options: PDOptions = DEFAULT_PD_OPTIONS) {
     const joints = ROBOT.joints;
@@ -66,6 +82,7 @@ export class PDController {
     this.qposAdr = new Int32Array(joints.length);
     this.dofAdr = new Int32Array(joints.length);
     this.torques = new Float64Array(joints.length);
+    this.smoothedConstraint = new Float64Array(joints.length);
 
     joints.forEach((joint, i) => {
       const gain = GAIN_TABLE[joint.name];
@@ -80,6 +97,11 @@ export class PDController {
 
   setOptions(options: Partial<PDOptions>): void {
     this.options = { ...this.options, ...options };
+  }
+
+  /** Clear the constraint filter, after a reset or a teleport. */
+  reset(): void {
+    this.smoothedConstraint.fill(0);
   }
 
   get current(): Readonly<PDOptions> {
@@ -104,7 +126,8 @@ export class PDController {
     bias: ArrayLike<number> | null,
     constraint: ArrayLike<number> | null = null,
   ): Float64Array {
-    const { stiffnessScale, dampingScale, gravityCompensation } = this.options;
+    const { stiffnessScale, dampingScale, gravityCompensation, constraintSmoothing } =
+      this.options;
 
     for (let i = 0; i < this.torques.length; i += 1) {
       const target = reference[i];
@@ -121,7 +144,11 @@ export class PDController {
 
       if (gravityCompensation && bias) {
         const dof = this.dofAdr[i]!;
-        torque += (bias[dof] ?? 0) - (constraint?.[dof] ?? 0);
+        const measured = constraint?.[dof] ?? 0;
+        const smoothed =
+          this.smoothedConstraint[i]! + constraintSmoothing * (measured - this.smoothedConstraint[i]!);
+        this.smoothedConstraint[i] = smoothed;
+        torque += (bias[dof] ?? 0) - smoothed;
       }
 
       const limit = this.torqueLimit[i]!;
