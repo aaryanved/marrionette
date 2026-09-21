@@ -131,12 +131,17 @@ class PushSchedule:
 class EnvConfig:
     episode_seconds: float = 20.0
     # How far the policy may move each joint away from the reference, in
-    # radians. Authority is not uniform: the legs are what balance the robot
-    # and need real room, while the arms are what a viewer is watching and
-    # should stay close to the person's motion. The waist sits between.
-    residual_scale_legs: float = 0.8
-    residual_scale_waist: float = 0.4
-    residual_scale_arms: float = 0.2
+    # radians.
+    #
+    # These are small on purpose. The classical balance term already holds
+    # the robot up, so the residual's job is fine correction, not gross
+    # motion: give it 0.8 rad of leg authority and its exploration noise
+    # alone is enough to walk a marginally-stable system off its feet, which
+    # is exactly what the first runs did. Authority is still not uniform —
+    # the legs balance, the arms are what a viewer is watching.
+    residual_scale_legs: float = 0.25
+    residual_scale_waist: float = 0.12
+    residual_scale_arms: float = 0.08
     # Replace the reference's leg angles with NEUTRAL_LEG_POSE.
     neutral_legs: bool = True
     # Run the support rig. Off is the unassisted-balance ablation.

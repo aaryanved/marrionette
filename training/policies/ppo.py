@@ -44,8 +44,11 @@ class PPOConfig:
     # batch pinned to the clip boundary, which is PPO taking steps far
     # larger than it is meant to and the reason the first runs diverged.
     target_kl: float = 0.02
-    # exp(-2.5) ~ 0.08, so about 0.065 rad of initial noise on a leg joint.
-    initial_log_std: float = -2.5
+    # exp(-3.5) ~ 0.03, so under a hundredth of a radian of initial noise on
+    # a leg joint. The baseline this sits on top of already stands; a policy
+    # that starts by shaking it is a policy that starts below zero and has to
+    # climb back.
+    initial_log_std: float = -3.5
 
 
 class RunningNormalizer:
@@ -87,8 +90,11 @@ def layer_init(layer: nn.Linear, std: float = np.sqrt(2)) -> nn.Linear:
 
 class ActorCritic(nn.Module):
     def __init__(self, observation_size: int, action_size: int, hidden: int = 256,
-                 # exp(-2.5) ~ 0.08, so about 0.065 rad of initial noise on a leg joint.
-    initial_log_std: float = -2.5):
+                 # exp(-3.5) ~ 0.03, so under a hundredth of a radian of initial noise on
+    # a leg joint. The baseline this sits on top of already stands; a policy
+    # that starts by shaking it is a policy that starts below zero and has to
+    # climb back.
+    initial_log_std: float = -3.5):
         super().__init__()
         self.actor = nn.Sequential(
             layer_init(nn.Linear(observation_size, hidden)),

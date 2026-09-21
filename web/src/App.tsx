@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePoseStream } from './hooks/usePoseStream.js';
 import type { RetargetStatus } from './retarget/client.js';
 import type { SimulationRuntime, RuntimeStats } from './runtime.js';
-import { CameraGate } from './ui/CameraGate.js';
-import { PushControl } from './ui/PushControl.js';
 import { CameraPanel } from './ui/CameraPanel.js';
+import { CameraPicker } from './ui/CameraPicker.js';
+import { Masthead } from './ui/Masthead.js';
+import { PushControl } from './ui/PushControl.js';
 import { Stage } from './ui/Stage.js';
+import { StatusBanner } from './ui/StatusBanner.js';
+import { SystemControls } from './ui/SystemControls.js';
 import { Telemetry } from './ui/Telemetry.js';
 
 export function App() {
@@ -29,8 +32,9 @@ export function App() {
     <main className="app">
       <section className="stage">
         <Stage stream={stream} onStats={setSimStats} onRuntime={onRuntime} />
-        <div className="stage__hud">
-          <h1 className="wordmark">Marionette</h1>
+
+        <div className="stage__overlay stage__overlay--top">
+          <Masthead />
           <Telemetry
             stream={stream}
             source={source}
@@ -38,22 +42,25 @@ export function App() {
             retarget={retargetStatus}
           />
         </div>
-        <div className="stage__controls">
-          <CameraPanel stream={stream} status={status} />
-          <PushControl runtime={runtime} disabled={simStats?.drive !== 'dynamic'} />
-          <div className="stage__actions">
-            <CameraGate
-              status={status}
-              onRequest={() => void stream.requestCamera()}
-              onRelease={() => void stream.releaseCamera()}
-            />
-            <button
-              type="button"
-              className="button button--quiet"
-              onClick={() => runtimeRef.current?.reset()}
-            >
-              Reset
-            </button>
+
+        <div className="stage__overlay stage__overlay--banner">
+          <StatusBanner sim={simStats} />
+        </div>
+
+        <div className="stage__overlay stage__overlay--bottom">
+          <div className="dock">
+            <div className="dock__group dock__group--camera">
+              <CameraPanel stream={stream} status={status} />
+              <CameraPicker stream={stream} status={status} />
+            </div>
+
+            <div className="dock__group">
+              <PushControl runtime={runtime} disabled={simStats?.drive !== 'dynamic'} />
+            </div>
+
+            <div className="dock__group dock__group--system">
+              <SystemControls runtime={runtime} sim={simStats} />
+            </div>
           </div>
         </div>
       </section>

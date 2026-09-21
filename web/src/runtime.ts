@@ -108,7 +108,15 @@ export class SimulationRuntime {
   private policyClock = 0;
   /** False until previousCom holds a real sample rather than zeros. */
   private policyPrimed = false;
-  private policyEnabled = true;
+  /**
+   * The learned residual is off until a checkpoint beats the classical
+   * baseline on the same measurement. The first one did not: with the
+   * centre-of-mass feedback term in place the robot stands for 35 s and the
+   * rig's catch force is never used, and the policy trained against the
+   * older, falling baseline drags that down to 27 s. Shipping it on by
+   * default would make the demo worse to make the RL work look better.
+   */
+  private policyEnabled = false;
   private supportEnabled = true;
   /** Latest rig effort, sampled for telemetry. */
   private supportEffort = { forceN: 0, torqueNm: 0, tiltDeg: 0 };
