@@ -1,0 +1,57 @@
+{
+  "policy": "training/runs/20260920-202110/best.pt",
+  "trials_per_cell": 3,
+  "directions": 8,
+  "push_duration_s": 0.15,
+  "seconds_after_push": 3.0,
+  "recovery_by_magnitude": {
+    "0N": {
+      "trials": 24,
+      "recovery_rate": 0.792
+    },
+    "50N": {
+      "trials": 24,
+      "recovery_rate": 0.5
+    },
+    "100N": {
+      "trials": 24,
+      "recovery_rate": 0.542
+    },
+    "150N": {
+      "trials": 24,
+      "recovery_rate": 0.208
+    },
+    "200N": {
+      "trials": 24,
+      "recovery_rate": 0.167
+    },
+    "300N": {
+      "trials": 24,
+      "recovery_rate": 0.042
+    },
+    "400N": {
+      "trials": 24,
+      "recovery_rate": 0.0
+    },
+    "500N": {
+      "trials": 24,
+      "recovery_rate": 0.0
+    }
+  },
+  "recovery_by_direction": {
+    "0deg": 0.208,
+    "45deg": 0.292,
+    "90deg": 0.375,
+    "135deg": 0.25,
+    "180deg": 0.292,
+    "225deg": 0.208,
+    "270deg": 0.458,
+    "315deg": 0.167
+  },
+  "mean_recovery": 0.281,
+  "bar": {
+    "mean_recovery": 0.24,
+    "recovery_at_100N": 0.45
+  },
+  "elapsed_s": 4.7
+}
