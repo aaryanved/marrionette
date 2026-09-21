@@ -1,0 +1,53 @@
+{
+  "benchmark": "camera-to-render-latency",
+  "url": "http://127.0.0.1:4173",
+  "secondsPerTier": 12,
+  "note": "Device tiers are emulated with Chrome CPU throttling, which slows JavaScript and WASM but not the GPU. A machine with a genuinely weak GPU will do worse than the low tier here suggests.",
+  "tiers": [
+    {
+      "tier": "high",
+      "cpuThrottle": 1,
+      "poseMs": 0,
+      "liftMs": 0.3,
+      "retargetMs": 0.06,
+      "policyMs": null,
+      "physicsMsPerFrame": 0.4,
+      "renderFps": 60,
+      "physicsHz": 502,
+      "latencyP95Ms": 19,
+      "droppedFrames": 1,
+      "mode": "on device",
+      "balance": "pd only"
+    },
+    {
+      "tier": "mid",
+      "cpuThrottle": 4,
+      "poseMs": 0,
+      "liftMs": 0.3,
+      "retargetMs": 0.06,
+      "policyMs": null,
+      "physicsMsPerFrame": 1.54,
+      "renderFps": 60,
+      "physicsHz": 505,
+      "latencyP95Ms": 21,
+      "droppedFrames": 1,
+      "mode": "on device",
+      "balance": "pd only"
+    },
+    {
+      "tier": "low",
+      "cpuThrottle": 8,
+      "poseMs": 0,
+      "liftMs": 0.3,
+      "retargetMs": 0.06,
+      "policyMs": null,
+      "physicsMsPerFrame": 3.38,
+      "renderFps": 56,
+      "physicsHz": 490,
+      "latencyP95Ms": 25,
+      "droppedFrames": 6,
+      "mode": "on device",
+      "balance": "pd only"
+    }
+  ]
+}

@@ -16,7 +16,15 @@
 export type PerformanceMode = 'local' | 'degraded' | 'fallback';
 
 export interface PerformanceOptions {
-  /** Frame budget in milliseconds. 16.7 ms is 60 fps. */
+  /**
+   * Frame budget in milliseconds.
+   *
+   * Not 16.7. A page holding a steady 60 fps produces deltas that sit right
+   * on 16.7 with jitter either side, so a budget set at the nominal frame
+   * time marks about half of a perfectly healthy device's frames as missed.
+   * 20 ms is "worse than 50 fps", which is the point at which a visitor can
+   * actually see the difference.
+   */
   budgetMs: number;
   /**
    * Fraction of frames over budget that counts as a struggling device.
@@ -32,7 +40,7 @@ export interface PerformanceOptions {
 }
 
 export const DEFAULT_PERFORMANCE_OPTIONS: PerformanceOptions = {
-  budgetMs: 16.7,
+  budgetMs: 20,
   overBudgetShare: 0.34,
   sustainedSeconds: 3,
   recoverySeconds: 10,

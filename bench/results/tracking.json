@@ -1,0 +1,91 @@
+{
+  "benchmark": "tracking-error",
+  "arms": [
+    {
+      "reference": "angles",
+      "neutral_legs": true,
+      "episodes": 8,
+      "frames_scored": 868,
+      "frames_total": 876,
+      "mean_error_deg": 5.706,
+      "p95_error_deg": 15.271,
+      "by_group_deg": {
+        "ankles": 3.825,
+        "elbows": 12.696,
+        "hips": 3.092,
+        "knees": 2.826,
+        "shoulders": 8.14,
+        "waist": 2.331
+      },
+      "by_joint_deg": {
+        "left_hip_yaw": 1.273,
+        "left_hip_roll": 2.494,
+        "left_hip_pitch": 5.613,
+        "left_knee": 2.928,
+        "left_ankle": 3.804,
+        "right_hip_yaw": 1.287,
+        "right_hip_roll": 2.722,
+        "right_hip_pitch": 5.165,
+        "right_knee": 2.724,
+        "right_ankle": 3.845,
+        "torso": 2.331,
+        "left_shoulder_pitch": 5.924,
+        "left_shoulder_roll": 3.219,
+        "left_shoulder_yaw": 14.314,
+        "left_elbow": 13.773,
+        "right_shoulder_pitch": 5.179,
+        "right_shoulder_roll": 4.081,
+        "right_shoulder_yaw": 16.123,
+        "right_elbow": 11.619
+      },
+      "end_effector_error_mm": {
+        "leftArm": 83.6,
+        "rightArm": 91.3
+      },
+      "arm": "analytical + IK"
+    },
+    {
+      "reference": "angles-analytical",
+      "neutral_legs": true,
+      "episodes": 8,
+      "frames_scored": 812,
+      "frames_total": 820,
+      "mean_error_deg": 5.471,
+      "p95_error_deg": 14.653,
+      "by_group_deg": {
+        "ankles": 3.76,
+        "elbows": 10.48,
+        "hips": 3.079,
+        "knees": 2.765,
+        "shoulders": 8.215,
+        "waist": 2.175
+      },
+      "by_joint_deg": {
+        "left_hip_yaw": 1.204,
+        "left_hip_roll": 2.725,
+        "left_hip_pitch": 5.324,
+        "left_knee": 2.915,
+        "left_ankle": 4.034,
+        "right_hip_yaw": 1.261,
+        "right_hip_roll": 2.983,
+        "right_hip_pitch": 4.977,
+        "right_knee": 2.615,
+        "right_ankle": 3.486,
+        "torso": 2.175,
+        "left_shoulder_pitch": 4.948,
+        "left_shoulder_roll": 3.023,
+        "left_shoulder_yaw": 14.821,
+        "left_elbow": 8.969,
+        "right_shoulder_pitch": 4.665,
+        "right_shoulder_roll": 4.047,
+        "right_shoulder_yaw": 17.784,
+        "right_elbow": 11.991
+      },
+      "end_effector_error_mm": {
+        "leftArm": 116.7,
+        "rightArm": 128.9
+      },
+      "arm": "analytical only"
+    }
+  ]
+}

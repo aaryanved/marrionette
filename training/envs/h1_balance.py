@@ -143,13 +143,32 @@ class EnvConfig:
 class ReferenceLibrary:
     """Retargeted reference motions, kept as whole clips."""
 
-    def __init__(self, directory: pathlib.Path):
-        manifest = json.loads((directory / "angles.json").read_text())
+    def __init__(self, directory: pathlib.Path, stem: str = "angles"):
+        manifest = json.loads((directory / f"{stem}.json").read_text())
         blob = np.fromfile(directory / manifest["blob"], dtype=np.float32)
         self.joint_names: list[str] = manifest["jointNames"]
         self.fps: int = manifest["fps"]
         self.angles = blob.reshape(-1, len(self.joint_names))
         self.clips = [(c["start"], c["end"]) for c in manifest["clips"]]
+
+    def sample_with_offset(
+        self, rng: np.random.Generator, frames: int
+    ) -> tuple[np.ndarray, int | None]:
+        """Like `sample`, but also reports where in the library it came from.
+
+        The benchmarks need this to line a window up with the per-frame
+        end-effector targets the retargeter exported alongside the angles.
+        """
+        long_enough = [c for c in self.clips if c[1] - c[0] >= frames]
+        if long_enough:
+            start, end = long_enough[int(rng.integers(len(long_enough)))]
+            offset = int(rng.integers(start, end - frames + 1))
+            return self.angles[offset : offset + frames], offset
+
+        start, end = max(self.clips, key=lambda c: c[1] - c[0])
+        window = self.angles[start:end]
+        pad = np.repeat(window[-1:], max(0, frames - len(window)), axis=0)
+        return np.concatenate([window, pad], axis=0)[:frames], None
 
     def sample(self, rng: np.random.Generator, frames: int) -> np.ndarray:
         """A window of `frames` reference poses from a random clip.
@@ -247,6 +266,7 @@ class H1BalanceEnv:
         self._push_force = np.zeros(3)
         self._smoothed_constraint = np.zeros(self.action_size)
         self._previous_com = np.zeros(3)
+        self._window_offset: int | None = None
         self._push_steps_left = 0
         self._pending_push: float | None = None
 
@@ -274,7 +294,10 @@ class H1BalanceEnv:
         mujoco.mj_resetDataKeyframe(self.model, self.data, 0)
 
         self._window[:] = 0
-        window = self.reference.sample(rng, self.steps_per_episode + 2).copy()
+        window, self._window_offset = self.reference.sample_with_offset(
+            rng, self.steps_per_episode + 2
+        )
+        window = window.copy()
         if cfg.neutral_legs:
             window[:, self.leg_joints] = self.neutral_reference[self.leg_joints]
         self._window[:] = window

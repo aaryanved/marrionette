@@ -43,6 +43,8 @@ export interface RuntimeStats {
   policyMs: number;
   disturbance: DisturbanceStats;
   performance: PerformanceState;
+  /** Camera-to-render latency in milliseconds, over a rolling window. */
+  latency: { p50: number; p95: number; samples: number };
 }
 
 export type StatsListener = (stats: RuntimeStats) => void;
@@ -62,6 +64,9 @@ export class SimulationRuntime {
   private readonly observation = new ObservationBuilder();
   private readonly disturbance = new DisturbanceLog();
   private readonly performance = new PerformanceMonitor();
+  /** Rolling window of camera-to-render latencies, in milliseconds. */
+  private readonly latencies: number[] = [];
+  private lastMeasuredFrame = 0;
   private policy: BalancePolicy | null = null;
 
   /** Reference the controller tracks: arms from the person, legs neutral. */
@@ -95,6 +100,7 @@ export class SimulationRuntime {
     policyMs: 0,
     disturbance: { total: 0, recovered: 0, rate: null, last: null, pending: false },
     performance: { mode: 'local', overBudgetShare: 0, droppedFrames: 0, reason: null },
+    latency: { p50: 0, p95: 0, samples: 0 },
   };
 
   async start(
@@ -253,6 +259,15 @@ export class SimulationRuntime {
     scene.render();
     const renderEnd = performance.now();
 
+    // Latency is measured once per *pose* frame, not once per rendered
+    // frame: rendering the same pose twice does not make it fresher.
+    const frameTimestamp = this.retarget.frameTimestamp;
+    if (frameTimestamp > 0 && frameTimestamp !== this.lastMeasuredFrame) {
+      this.lastMeasuredFrame = frameTimestamp;
+      this.latencies.push(renderEnd - frameTimestamp);
+      if (this.latencies.length > 240) this.latencies.shift();
+    }
+
     // Judge the device on the whole frame, not just our share of it: what
     // matters to a visitor is whether the page holds 60 fps.
     this.performance.record(Math.min(elapsed * 1000, 1000), now);
@@ -301,6 +316,13 @@ export class SimulationRuntime {
     this.previousCom.set(simulation.centreOfMass);
   }
 
+  private latencyStats(): { p50: number; p95: number; samples: number } {
+    if (this.latencies.length === 0) return { p50: 0, p95: 0, samples: 0 };
+    const sorted = [...this.latencies].sort((a, b) => a - b);
+    const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))]!;
+    return { p50: at(0.5), p95: at(0.95), samples: sorted.length };
+  }
+
   private publish(windowMs: number, simulation: RobotSimulation): void {
     const { frames, steps, physicsMs, renderMs } = this.accumulated;
     this.stats = {
@@ -315,6 +337,7 @@ export class SimulationRuntime {
       policyMs: this.policy?.averageMs ?? 0,
       disturbance: this.disturbance.stats,
       performance: this.performance.state(),
+      latency: this.latencyStats(),
     };
     for (const listener of this.listeners) listener(this.stats);
 

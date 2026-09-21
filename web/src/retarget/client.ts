@@ -45,6 +45,7 @@ export class RetargetClient {
   private readonly landmarkScratch = new Float32Array(LANDMARK_BUFFER_LENGTH);
   private readonly worldScratch = new Float32Array(LANDMARK_BUFFER_LENGTH);
 
+  private lastFrameTimestamp = 0;
   private accumulated = { frames: 0, lift: 0, solve: 0, since: performance.now() };
   private status: RetargetStatus = {
     source: 'lifting',
@@ -70,6 +71,19 @@ export class RetargetClient {
   /** Latest joint angles, in the robot's actuator order. */
   get jointAngles(): Float32Array {
     return this.angles;
+  }
+
+  /**
+   * performance.now() of the video frame behind the current joint angles.
+   *
+   * The runtime subtracts this from the time it draws, which is the honest
+   * definition of camera-to-render latency for everything this code can
+   * see. What it cannot see is the camera's own pipeline — exposure,
+   * encode, the browser's buffering — so the real figure for a person
+   * watching themselves is larger by whatever that costs.
+   */
+  get frameTimestamp(): number {
+    return this.lastFrameTimestamp;
   }
 
   onStatus(listener: StatusListener): () => void {
@@ -145,6 +159,7 @@ export class RetargetClient {
     }
 
     this.angles.set(message.angles);
+    this.lastFrameTimestamp = message.timestampMs;
     this.accumulated.frames += 1;
     this.accumulated.lift += message.liftMs;
     this.accumulated.solve += message.solveMs;

@@ -64,6 +64,11 @@ export function Telemetry({ stream, source, sim, retarget }: Props) {
             : undefined
         }
       />
+      <Row
+        label="latency"
+        value={sim && sim.latency.samples ? `${sim.latency.p95.toFixed(0)} ms p95` : '—'}
+        tone={sim && sim.latency.samples && sim.latency.p95 > 80 ? 'warn' : undefined}
+      />
       <Row label="render" value={sim ? `${sim.renderFps.toFixed(0)} fps` : '—'} />
       <Row label="physics" value={sim ? `${sim.physicsHz.toFixed(0)} Hz` : '—'} />
       <Row

@@ -7,7 +7,12 @@
  * live one, and the policy would end up trained against references the demo
  * never produces.
  *
- * Usage: node training/motions/retarget.mjs [--dir training/motions/generated]
+ * Usage:
+ *   node training/motions/retarget.mjs [--dir training/motions/generated]
+ *   node training/motions/retarget.mjs --no-ik --out angles-analytical
+ *
+ * `--no-ik` writes the analytical pass alone, which is the ablation arm for
+ * the tracking benchmark.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -53,6 +58,9 @@ const MEDIAPIPE_INDEX = {
 const args = process.argv.slice(2);
 const dirFlag = args.indexOf('--dir');
 const dir = dirFlag >= 0 ? args[dirFlag + 1] : join(here, 'generated');
+const useIk = !args.includes('--no-ik');
+const outFlag = args.indexOf('--out');
+const stem = outFlag >= 0 ? args[outFlag + 1] : 'angles';
 
 const manifest = JSON.parse(await readFile(join(dir, 'poses3d.json'), 'utf8'));
 const raw = await readFile(join(dir, manifest.blob));
@@ -84,6 +92,11 @@ function landmarksForFrame(frame) {
 }
 
 const angles = new Float32Array(frameCount * JOINT_NAMES.length);
+// End-effector targets per frame, four chains of three floats. These are what
+// the IK pass aims at, and what the tracking benchmark measures against: the
+// point of the IK stage is where the hands and feet land, not what the joint
+// angles are.
+const targetBuffer = new Float32Array(frameCount * CHAIN_NAMES.length * 3);
 const smoothed = new Array(JOINT_NAMES.length).fill(0);
 let ikFallbacks = 0;
 
@@ -99,15 +112,24 @@ for (const clip of manifest.clips) {
     const solved = analytical.slice();
 
     const targets = endEffectorTargets(landmarks);
-    for (const name of CHAIN_NAMES) {
-      const chain = chains[name];
-      const before = chain.jointIndices.map((index) => solved[index]);
-      const result = solveChainIK(chain, targets[name], solved, analytical);
-      if (!result.converged && result.iterations >= DEFAULT_IK_OPTIONS.maxIterations) {
-        chain.jointIndices.forEach((index, i) => {
-          solved[index] = before[i];
-        });
-        ikFallbacks += 1;
+    CHAIN_NAMES.forEach((name, c) => {
+      const base = (frame * CHAIN_NAMES.length + c) * 3;
+      targetBuffer[base] = targets[name][0];
+      targetBuffer[base + 1] = targets[name][1];
+      targetBuffer[base + 2] = targets[name][2];
+    });
+
+    if (useIk) {
+      for (const name of CHAIN_NAMES) {
+        const chain = chains[name];
+        const before = chain.jointIndices.map((index) => solved[index]);
+        const result = solveChainIK(chain, targets[name], solved, analytical);
+        if (!result.converged && result.iterations >= DEFAULT_IK_OPTIONS.maxIterations) {
+          chain.jointIndices.forEach((index, i) => {
+            solved[index] = before[i];
+          });
+          ikFallbacks += 1;
+        }
       }
     }
 
@@ -117,17 +139,21 @@ for (const clip of manifest.clips) {
   }
 }
 
-await writeFile(join(dir, 'angles.f32'), Buffer.from(angles.buffer));
+await writeFile(join(dir, `${stem}.f32`), Buffer.from(angles.buffer));
+await writeFile(join(dir, `${stem}-targets.f32`), Buffer.from(targetBuffer.buffer));
 await writeFile(
-  join(dir, 'angles.json'),
+  join(dir, `${stem}.json`),
   JSON.stringify(
     {
-      blob: 'angles.f32',
+      blob: `${stem}.f32`,
       fps: manifest.fps,
       jointNames: JOINT_NAMES,
       jointCount: JOINT_NAMES.length,
       frameCount,
       clips: manifest.clips,
+      ik: useIk,
+      targetBlob: `${stem}-targets.f32`,
+      chains: CHAIN_NAMES,
       ikFallbackFrames: ikFallbacks,
       engine: 'retarget/src (bundled)',
     },
@@ -139,5 +165,6 @@ await writeFile(
 const seconds = (Date.now() - startedAt) / 1000;
 console.log(
   `retargeted ${frameCount} frames from ${manifest.clips.length} clips in ${seconds.toFixed(1)}s ` +
-    `(${(frameCount / seconds).toFixed(0)} fps, ${ikFallbacks} limb solves fell back)`,
+    `(${(frameCount / seconds).toFixed(0)} fps, ik=${useIk}, ` +
+    `${ikFallbacks} limb solves fell back) -> ${stem}.f32`,
 );
