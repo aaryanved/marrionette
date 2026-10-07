@@ -1,4 +1,55 @@
 {
   "benchmark": "push-recovery-in-page",
-
-[exited with code 0]
+  "trials": 2,
+  "rows": [
+    {
+      "magnitude": 50,
+      "recovered": 8,
+      "total": 8,
+      "rate": 1,
+      "peakAssist": 115.12758972947448
+    },
+    {
+      "magnitude": 100,
+      "recovered": 8,
+      "total": 8,
+      "rate": 1,
+      "peakAssist": 107.0815284757238
+    },
+    {
+      "magnitude": 150,
+      "recovered": 7,
+      "total": 8,
+      "rate": 0.875,
+      "peakAssist": 126.14924250000001
+    },
+    {
+      "magnitude": 200,
+      "recovered": 7,
+      "total": 8,
+      "rate": 0.875,
+      "peakAssist": 126.14924250000001
+    },
+    {
+      "magnitude": 250,
+      "recovered": 7,
+      "total": 8,
+      "rate": 0.875,
+      "peakAssist": 126.14924250000001
+    },
+    {
+      "magnitude": 300,
+      "recovered": 7,
+      "total": 8,
+      "rate": 0.875,
+      "peakAssist": 126.14924250000001
+    },
+    {
+      "magnitude": 400,
+      "recovered": 3,
+      "total": 8,
+      "rate": 0.375,
+      "peakAssist": 126.14924250000001
+    }
+  ]
+}

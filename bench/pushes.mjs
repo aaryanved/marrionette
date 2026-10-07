@@ -6,13 +6,17 @@
  * controller, same support rig, driven through the same button.
  *
  * Usage: node bench/pushes.mjs [--trials 3] [--url http://127.0.0.1:4173]
+ *        [--json bench/results/pushes.json]
  */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { chromium } from 'playwright';
 
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
 const url = flag('url', 'http://127.0.0.1:4173');
 const trials = Number(flag('trials', '3'));
+const jsonPath = flag('json', 'bench/results/pushes.json');
 
 const MAGNITUDES = [50, 100, 150, 200, 250, 300, 400];
 const DIRECTIONS = [
@@ -72,5 +76,13 @@ for (const magnitude of MAGNITUDES) {
   );
 }
 
-console.log('\n' + JSON.stringify({ benchmark: 'push-recovery-in-page', trials, rows }, null, 2));
+const report = { benchmark: 'push-recovery-in-page', trials, rows };
+console.log('\n' + JSON.stringify(report, null, 2));
+
+if (jsonPath) {
+  await mkdir(dirname(jsonPath), { recursive: true });
+  await writeFile(jsonPath, JSON.stringify(report, null, 2) + '\n');
+  console.log(`\nwrote ${jsonPath}`);
+}
+
 await browser.close();

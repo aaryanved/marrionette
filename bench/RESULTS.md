@@ -15,7 +15,7 @@ project's favour. Where a target was missed, the row says so.
 | IK convergence < 3 ms, < 10 iterations | **2.7 iterations**, well inside 3 ms | ✅ |
 | Cold load < 5 s | **2.85 s** broadband; **10.4 s** at 10 Mbps | ⚠️ |
 | Robot stays upright | **35 s+**, 2 cm drift, rig catch force never used | ✅ |
-| Push recovery, in the page | **100%** to 100 N, ~80% to 300 N, 38% at 400 N | ✅ |
+| Push recovery, in the page | **100%** to 100 N, 88% to 300 N, 38% at 400 N | ✅ |
 | Tracking error per joint group | **5.7°** mean, 2.3–12.7° by group | ✅ reported |
 | Learned residual beats the classical baseline | **No.** See experiment 8. | ❌ |
 
@@ -32,11 +32,17 @@ Device tiers are emulated with Chrome CPU throttling. That slows JavaScript
 and WASM but **not** the GPU, so a machine with a genuinely weak GPU will do
 worse than the "low" row suggests. This is the main caveat on this table.
 
-| Tier | CPU | Lift | Retarget | Policy | Physics/frame | Render | Physics | **Latency p95** | Mode |
+| Tier | CPU | Lift | Retarget | Physics/frame | Render | Physics | Dropped | **Latency p95** | Mode |
 |---|---|---|---|---|---|---|---|---|---|
-| high | 1× | 0.3 ms | 0.06 ms | 0.4 ms | 0.40 ms | 60 fps | 502 Hz | **19 ms** | on device |
-| mid | 4× | 0.3 ms | 0.06 ms | 0.5 ms | 0.42 ms | 60 fps | 505 Hz | **21 ms** | on device |
-| low | 8× | 0.4 ms | 0.07 ms | 0.6 ms | 0.51 ms | 56 fps | 490 Hz | **25 ms** | on device |
+| high | 1× | 0.3 ms | 0.06 ms | 0.40 ms | 60 fps | 502 Hz | 1 | **19 ms** | on device |
+| mid | 4× | 0.3 ms | 0.06 ms | 1.54 ms | 60 fps | 505 Hz | 1 | **21 ms** | on device |
+| low | 8× | 0.4 ms | 0.07 ms | 3.38 ms | 56 fps | 490 Hz | 6 | **25 ms** | on device |
+
+There is no policy column because the residual ships switched off
+(experiment 8), so this is the control stack a visitor actually gets. The
+physics cost per frame is the one column that scales with the throttle, 0.40
+to 3.38 ms, which is expected: it is the only stage doing a fixed amount of
+work per *frame* rather than per pose.
 
 Latency is measured once per *pose* frame, from the video frame's timestamp
 to the moment the frame that used it finishes drawing. Rendering the same
@@ -93,12 +99,19 @@ offline sweep uses.
 
 | Push | 50 N | 100 N | 150 N | 200 N | 250 N | 300 N | 400 N |
 |---|---|---|---|---|---|---|---|
-| Recovered | **100%** | **100%** | 63% | 88% | 75% | 88% | **38%** |
+| Recovered | **100%** | **100%** | 88% | 88% | 88% | 88% | **38%** |
+| Peak rig assist | 115 N | 107 N | 126 N | 126 N | 126 N | 126 N | 126 N |
 
-Eight trials per cell is a small sample and the non-monotonicity between
-150 N and 300 N is noise, not structure. The shape is what counts: light
-shoves are absorbed without the rig engaging at all, and past about 400 N
-the robot goes down.
+Eight trials per cell is a small sample, so the flat 88% from 150 to 300 N
+should be read as "most of them" rather than as a plateau. The shape is what
+counts: everything up to 100 N is absorbed, the middle band mostly holds, and
+past about 400 N the robot goes down.
+
+The assist row is the caveat on the first one. Standing undisturbed the rig's
+horizontal catch force is never used (experiment 2), but a push is exactly the
+case it exists for, and it saturates at its **126 N** cap from 150 N upwards.
+Recovery in this table is the rig and the controller together; experiment 2's
+no-rig rows are what the controller does alone.
 
 ## 3. Disturbance recovery in the training environment, by magnitude and direction
 
